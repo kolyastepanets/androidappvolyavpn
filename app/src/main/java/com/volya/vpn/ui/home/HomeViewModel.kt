@@ -1,0 +1,116 @@
+package com.volya.vpn.ui.home
+
+import android.os.Build
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.volya.vpn.data.api.dto.ServerDto
+import com.volya.vpn.data.repository.AuthRepository
+import com.volya.vpn.data.repository.ServerRepository
+import com.volya.vpn.data.repository.VpnRepository
+import com.volya.vpn.tunnel.TunnelManager
+import com.volya.vpn.tunnel.VpnState
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+data class HomeUiState(
+    val servers: List<ServerDto> = emptyList(),
+    val selectedServer: ServerDto? = null,
+    val isLoadingServers: Boolean = false,
+    val error: String? = null,
+    val isLoggedOut: Boolean = false
+)
+
+@HiltViewModel
+class HomeViewModel @Inject constructor(
+    private val serverRepository: ServerRepository,
+    private val vpnRepository: VpnRepository,
+    private val authRepository: AuthRepository,
+    val tunnelManager: TunnelManager
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(HomeUiState())
+    val uiState: StateFlow<HomeUiState> = _uiState
+
+    val vpnState: StateFlow<VpnState> = tunnelManager.state
+    val connectedServer: StateFlow<String?> = tunnelManager.connectedServer
+
+    fun refreshServers() {
+        viewModelScope.launch {
+            // Show the spinner only on first load; background refreshes keep the current list visible.
+            if (_uiState.value.servers.isEmpty()) {
+                _uiState.value = _uiState.value.copy(isLoadingServers = true)
+            }
+            serverRepository.getServers()
+                .onSuccess { servers ->
+                    val selected = _uiState.value.selectedServer
+                    _uiState.value = _uiState.value.copy(
+                        servers = servers,
+                        selectedServer = servers.find { it.id == selected?.id } ?: servers.firstOrNull(),
+                        isLoadingServers = false
+                    )
+                }
+                .onFailure { e ->
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingServers = false,
+                        error = e.message
+                    )
+                }
+        }
+    }
+
+    fun selectServer(server: ServerDto) {
+        _uiState.value = _uiState.value.copy(selectedServer = server)
+    }
+
+    fun connect() {
+        val server = _uiState.value.selectedServer ?: return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(error = null)
+            try {
+                val publicKey = tunnelManager.getPublicKey()
+                val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}"
+
+                val response = vpnRepository.createVpnSession(
+                    serverId = server.id,
+                    deviceName = deviceName,
+                    devicePublicKey = publicKey
+                ).getOrThrow()
+
+                tunnelManager.connect(response.vpnSession, server.displayName)
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    error = e.message ?: "Connection failed: ${e.javaClass.simpleName}"
+                )
+            }
+        }
+    }
+
+    fun disconnect() {
+        viewModelScope.launch {
+            try {
+                tunnelManager.disconnect()
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    error = e.message ?: "Disconnect failed"
+                )
+            }
+        }
+    }
+
+    fun logout() {
+        viewModelScope.launch {
+            if (vpnState.value == VpnState.CONNECTED) {
+                tunnelManager.disconnect()
+            }
+            authRepository.logout()
+            _uiState.value = _uiState.value.copy(isLoggedOut = true)
+        }
+    }
+
+    fun clearError() {
+        _uiState.value = _uiState.value.copy(error = null)
+    }
+}

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="volya_primary">#6C5CE7</color>
+    <color name="volya_primary_dark">#5A4BD1</color>
+    <color name="volya_secondary">#00CEC9</color>
+    <color name="volya_background">#0D1117</color>
+    <color name="volya_surface">#161B22</color>
+    <color name="volya_on_surface">#E6EDF3</color>
+    <color name="volya_connected">#2ECC71</color>
+    <color name="volya_disconnected">#95A5A6</color>
+    <color name="volya_error">#E74C3C</color>
+</resources>

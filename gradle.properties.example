@@ -1,0 +1,10 @@
+# Example local Gradle properties for Volya VPN Android.
+#
+# Copy the line below into ~/.gradle/gradle.properties (preferred, kept out of git)
+# or this project's gradle.properties, and fill in your real value.
+
+# Web (server) OAuth client ID for "Sign in with Google".
+# Created in Google Cloud Console -> APIs & Services -> Credentials ->
+# OAuth client ID -> Application type "Web application".
+# Must also be listed in the Rails server's GOOGLE_CLIENT_IDS env var.
+GOOGLE_SERVER_CLIENT_ID=1234567890-abcdefg.apps.googleusercontent.com

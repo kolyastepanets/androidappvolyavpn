@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Volya VPN</string>
+    <string name="login">Log in</string>
+    <string name="signup">Sign up</string>
+    <string name="email">Email</string>
+    <string name="password">Password</string>
+    <string name="password_confirmation">Confirm password</string>
+    <string name="no_account">Don\'t have an account?</string>
+    <string name="continue_with_google">Continue with Google</string>
+    <string name="or">or</string>
+    <string name="have_account">Already have an account?</string>
+    <string name="connect">Connect</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="connected">Connected</string>
+    <string name="disconnected">Disconnected</string>
+    <string name="connecting">Connecting…</string>
+    <string name="select_server">Select server</string>
+    <string name="logout">Log out</string>
+    <string name="logout_confirm_title">Log out?</string>
+    <string name="logout_confirm_message">You\'ll need to log in again to use the VPN.</string>
+    <string name="cancel">Cancel</string>
+    <string name="vpn_notification_title">Volya VPN</string>
+    <string name="vpn_notification_connected">Connected to %s</string>
+    <string name="vpn_channel_name">VPN Status</string>
+    <string name="vpn_channel_description">Shows VPN connection status</string>
+</resources>
