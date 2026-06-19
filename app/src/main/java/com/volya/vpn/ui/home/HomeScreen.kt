@@ -5,6 +5,7 @@ import android.net.VpnService
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,11 +48,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -61,6 +65,7 @@ import com.volya.vpn.tunnel.VpnState
 import com.volya.vpn.ui.theme.VolyaConnected
 import com.volya.vpn.ui.theme.VolyaDisconnected
 import com.volya.vpn.ui.theme.VolyaPrimary
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,7 +78,10 @@ fun HomeScreen(
     val connectedServer by viewModel.connectedServer.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var showLogoutConfirm by remember { mutableStateOf(false) }
+    var showServerError by remember { mutableStateOf(false) }
+    val serverRequiredMessage = stringResource(R.string.select_server_required)
 
     // System VPN consent dialog; connect proceeds once the user approves.
     val vpnPermissionLauncher = rememberLauncherForActivityResult(
@@ -122,7 +130,8 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 32.dp),
+                .padding(horizontal = 32.dp)
+                .padding(bottom = 80.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -158,11 +167,16 @@ fun HomeScreen(
                 onClick = {
                     when (vpnState) {
                         VpnState.DISCONNECTED -> {
-                            val consentIntent = VpnService.prepare(context)
-                            if (consentIntent != null) {
-                                vpnPermissionLauncher.launch(consentIntent)
+                            if (uiState.selectedServer == null) {
+                                showServerError = true
+                                scope.launch { snackbarHostState.showSnackbar(serverRequiredMessage) }
                             } else {
-                                viewModel.connect()
+                                val consentIntent = VpnService.prepare(context)
+                                if (consentIntent != null) {
+                                    vpnPermissionLauncher.launch(consentIntent)
+                                } else {
+                                    viewModel.connect()
+                                }
                             }
                         }
                         VpnState.CONNECTED -> viewModel.disconnect()
@@ -179,7 +193,11 @@ fun HomeScreen(
                 selectedServer = uiState.selectedServer,
                 isLoading = uiState.isLoadingServers,
                 enabled = vpnState == VpnState.DISCONNECTED,
-                onServerSelected = { viewModel.selectServer(it) },
+                isError = showServerError,
+                onServerSelected = {
+                    viewModel.selectServer(it)
+                    showServerError = false
+                },
                 onExpand = { viewModel.refreshServers() }
             )
         }
@@ -255,17 +273,23 @@ private fun ServerSelector(
     selectedServer: com.volya.vpn.data.api.dto.ServerDto?,
     isLoading: Boolean,
     enabled: Boolean,
+    isError: Boolean,
     onServerSelected: (com.volya.vpn.data.api.dto.ServerDto) -> Unit,
     onExpand: () -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var fieldWidthPx by remember { mutableStateOf(0) }
+    val density = LocalDensity.current
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .onSizeChanged { fieldWidthPx = it.width },
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
-        )
+        ),
+        border = if (isError) BorderStroke(2.dp, MaterialTheme.colorScheme.error) else null
     ) {
         Box {
             Row(
@@ -275,43 +299,53 @@ private fun ServerSelector(
                         onExpand()
                         expanded = true
                     }
-                    .padding(16.dp),
+                    .padding(horizontal = 24.dp, vertical = 24.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(R.string.select_server),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                )
-
-                Spacer(modifier = Modifier.width(8.dp))
-
                 if (isLoading) {
+                    Text(
+                        text = stringResource(R.string.select_server),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
                     CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(20.dp),
                         strokeWidth = 2.dp
                     )
                 } else {
+                    // Once a server is selected, show only its name — the "Select server"
+                    // placeholder is shown only while nothing is chosen.
                     Text(
-                        text = selectedServer?.displayName ?: "—",
-                        style = MaterialTheme.typography.bodyLarge,
+                        text = selectedServer?.displayName
+                            ?: stringResource(R.string.select_server),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (selectedServer == null) {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
                         modifier = Modifier.weight(1f),
-                        textAlign = TextAlign.End
+                        textAlign = TextAlign.Start
                     )
 
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
 
                     Icon(
                         Icons.Default.KeyboardArrowDown,
                         contentDescription = null,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }
 
             DropdownMenu(
                 expanded = expanded,
-                onDismissRequest = { expanded = false }
+                onDismissRequest = { expanded = false },
+                modifier = Modifier.width(with(density) { fieldWidthPx.toDp() })
             ) {
                 servers.forEach { server ->
                     DropdownMenuItem(

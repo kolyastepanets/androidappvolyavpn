@@ -16,6 +16,7 @@
     <string name="disconnected">Disconnected</string>
     <string name="connecting">Connecting…</string>
     <string name="select_server">Select server</string>
+    <string name="select_server_required">Please select a server first</string>
     <string name="logout">Log out</string>
     <string name="logout_confirm_title">Log out?</string>
     <string name="logout_confirm_message">You\'ll need to log in again to use the VPN.</string>
