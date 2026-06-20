@@ -48,7 +48,7 @@ android {
             buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:4000\"")
         }
         release {
-            buildConfigField("String", "API_BASE_URL", "\"https://volyavpn.app\"")
+            buildConfigField("String", "API_BASE_URL", "\"https://volyavpn.com\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

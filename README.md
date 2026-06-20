@@ -14,7 +14,7 @@ WireGuard-based VPN client for the Volya backend.
 ```
 
 Debug builds talk to `http://10.0.2.2:4000` (host machine from the emulator);
-release builds talk to `https://volyavpn.app`.
+release builds talk to `https://volyavpn.com`.
 
 ## Sign in with Google
 
