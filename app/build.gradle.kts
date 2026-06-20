@@ -27,6 +27,21 @@ android {
         )
     }
 
+    signingConfigs {
+        // Self-signed release key. Credentials come from gradle properties
+        // (root gradle.properties is gitignored, or ~/.gradle/gradle.properties) —
+        // never hard-code them here. Keep the .jks file OUTSIDE version control.
+        create("release") {
+            val storePath = project.findProperty("RELEASE_STORE_FILE") as String?
+            if (storePath != null) {
+                storeFile = file(storePath)
+                storePassword = project.findProperty("RELEASE_STORE_PASSWORD") as String?
+                keyAlias = project.findProperty("RELEASE_KEY_ALIAS") as String?
+                keyPassword = project.findProperty("RELEASE_KEY_PASSWORD") as String?
+            }
+        }
+    }
+
     buildTypes {
         debug {
             isDebuggable = true
@@ -40,6 +55,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // Only sign with the release key when its properties are configured,
+            // so builds without the keystore (e.g. CI lint) still configure.
+            if (project.hasProperty("RELEASE_STORE_FILE")) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

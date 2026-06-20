@@ -8,3 +8,12 @@
 # OAuth client ID -> Application type "Web application".
 # Must also be listed in the Rails server's GOOGLE_CLIENT_IDS env var.
 GOOGLE_SERVER_CLIENT_ID=1234567890-abcdefg.apps.googleusercontent.com
+
+# Release signing (self-signed). Create the keystore with:
+#   keytool -genkeypair -v -keystore ~/keystores/volya-release.jks \
+#     -alias volya-release -keyalg RSA -keysize 2048 -validity 10000
+# Keep the .jks OUTSIDE the repo and back it up — losing it means you can't ship updates.
+RELEASE_STORE_FILE=/absolute/path/to/volya-release.jks
+RELEASE_STORE_PASSWORD=your-keystore-password
+RELEASE_KEY_ALIAS=volya-release
+RELEASE_KEY_PASSWORD=your-key-password
