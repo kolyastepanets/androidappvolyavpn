@@ -76,6 +76,18 @@ android {
         compose = true
         buildConfig = true
     }
+
+    packaging {
+        jniLibs {
+            // WireGuard ships native .so files. Modern AGP defaults to
+            // extractNativeLibs="false" (uncompressed, page-aligned libs inside the
+            // APK), which some Android 10/11 package installers reject when
+            // sideloading with a bare "App not installed". Legacy packaging
+            // compresses them and is installed/extracted the old way, which those
+            // installers accept. Costs a little APK size; safe on all API levels.
+            useLegacyPackaging = true
+        }
+    }
 }
 
 dependencies {
