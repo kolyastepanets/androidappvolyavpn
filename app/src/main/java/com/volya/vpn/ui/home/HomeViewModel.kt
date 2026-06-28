@@ -46,9 +46,15 @@ class HomeViewModel @Inject constructor(
             serverRepository.getServers()
                 .onSuccess { servers ->
                     val selected = _uiState.value.selectedServer
+                    // Keep the current pick; otherwise, if the tunnel is already up
+                    // (e.g. the ViewModel was recreated while connected), restore the
+                    // selection from the connected server so the UI isn't left showing
+                    // "Connected" with no server selected. Fall back to the first server.
                     _uiState.value = _uiState.value.copy(
                         servers = servers,
-                        selectedServer = servers.find { it.id == selected?.id } ?: servers.firstOrNull(),
+                        selectedServer = servers.find { it.id == selected?.id }
+                            ?: servers.find { it.displayName == tunnelManager.connectedServer.value }
+                            ?: servers.firstOrNull(),
                         isLoadingServers = false
                     )
                 }
