@@ -53,17 +53,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.volya.vpn.R
 import com.volya.vpn.tunnel.VpnState
 import com.volya.vpn.ui.theme.VolyaConnected
 import com.volya.vpn.ui.theme.VolyaDisconnected
+import com.volya.vpn.ui.theme.VolyaIndigo
 import com.volya.vpn.ui.theme.VolyaPrimary
 import kotlinx.coroutines.launch
 
@@ -111,7 +118,16 @@ fun HomeScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Volya VPN") },
+                title = {
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = VolyaIndigo)) { append("Volya") }
+                            withStyle(SpanStyle(color = Color.White)) { append("VPN") }
+                        },
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.5).sp
+                    )
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background
                 ),
