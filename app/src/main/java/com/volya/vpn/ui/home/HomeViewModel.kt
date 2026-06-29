@@ -19,6 +19,7 @@ data class HomeUiState(
     val servers: List<ServerDto> = emptyList(),
     val selectedServer: ServerDto? = null,
     val isLoadingServers: Boolean = false,
+    val isConnecting: Boolean = false,
     val error: String? = null,
     val isLoggedOut: Boolean = false
 )
@@ -71,10 +72,27 @@ class HomeViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(selectedServer = server)
     }
 
+    /**
+     * Flag the connect flow as in progress as soon as the user taps Connect, before the
+     * VPN consent dialog and the create-session request. This drives the spinner and keeps
+     * the button from doing anything on repeat taps. Cleared by [connect] or [cancelConnecting].
+     */
+    fun startConnecting() {
+        _uiState.value = _uiState.value.copy(isConnecting = true)
+    }
+
+    /** Undo [startConnecting] when the user declines the system VPN consent dialog. */
+    fun cancelConnecting() {
+        _uiState.value = _uiState.value.copy(isConnecting = false)
+    }
+
     fun connect() {
-        val server = _uiState.value.selectedServer ?: return
+        val server = _uiState.value.selectedServer ?: run {
+            _uiState.value = _uiState.value.copy(isConnecting = false)
+            return
+        }
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(error = null)
+            _uiState.value = _uiState.value.copy(error = null, isConnecting = true)
             try {
                 val publicKey = tunnelManager.getPublicKey()
                 val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}"
@@ -90,6 +108,8 @@ class HomeViewModel @Inject constructor(
                 _uiState.value = _uiState.value.copy(
                     error = e.message ?: "Connection failed: ${e.javaClass.simpleName}"
                 )
+            } finally {
+                _uiState.value = _uiState.value.copy(isConnecting = false)
             }
         }
     }

@@ -53,24 +53,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.volya.vpn.R
 import com.volya.vpn.tunnel.VpnState
+import com.volya.vpn.ui.components.BrandWordmark
 import com.volya.vpn.ui.theme.VolyaConnected
 import com.volya.vpn.ui.theme.VolyaDisconnected
-import com.volya.vpn.ui.theme.VolyaIndigo
 import com.volya.vpn.ui.theme.VolyaPrimary
 import kotlinx.coroutines.launch
 
@@ -95,6 +89,7 @@ fun HomeScreen(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) viewModel.connect()
+        else viewModel.cancelConnecting()
     }
 
     LaunchedEffect(uiState.isLoggedOut) {
@@ -118,16 +113,7 @@ fun HomeScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = {
-                    Text(
-                        text = buildAnnotatedString {
-                            withStyle(SpanStyle(color = VolyaIndigo)) { append("Volya") }
-                            withStyle(SpanStyle(color = Color.White)) { append("VPN") }
-                        },
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.5).sp
-                    )
-                },
+                title = { BrandWordmark() },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background
                 ),
@@ -177,9 +163,11 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(48.dp))
 
-            // Connect button
+            // Connect button. Treat the pre-tunnel window (consent + create-session request)
+            // as "in progress" too, so the spinner shows immediately and repeat taps are ignored.
             ConnectButton(
                 vpnState = vpnState,
+                inProgress = uiState.isConnecting,
                 onClick = {
                     when (vpnState) {
                         VpnState.DISCONNECTED -> {
@@ -187,6 +175,7 @@ fun HomeScreen(
                                 showServerError = true
                                 scope.launch { snackbarHostState.showSnackbar(serverRequiredMessage) }
                             } else {
+                                viewModel.startConnecting()
                                 val consentIntent = VpnService.prepare(context)
                                 if (consentIntent != null) {
                                     vpnPermissionLauncher.launch(consentIntent)
@@ -244,13 +233,18 @@ fun HomeScreen(
 @Composable
 private fun ConnectButton(
     vpnState: VpnState,
+    inProgress: Boolean,
     onClick: () -> Unit
 ) {
+    // "Working" covers both the tunnel's CONNECTING state and the pre-tunnel window
+    // (consent + create-session request) that [inProgress] tracks.
+    val isWorking = inProgress || vpnState == VpnState.CONNECTING
+
     val buttonColor by animateColorAsState(
-        targetValue = when (vpnState) {
-            VpnState.CONNECTED -> VolyaConnected
-            VpnState.CONNECTING -> VolyaPrimary
-            VpnState.DISCONNECTED -> VolyaDisconnected
+        targetValue = when {
+            isWorking -> VolyaPrimary
+            vpnState == VpnState.CONNECTED -> VolyaConnected
+            else -> VolyaDisconnected
         },
         label = "buttonColor"
     )
@@ -260,10 +254,10 @@ private fun ConnectButton(
             .size(140.dp)
             .clip(CircleShape)
             .background(buttonColor.copy(alpha = 0.15f))
-            .clickable(enabled = vpnState != VpnState.CONNECTING) { onClick() },
+            .clickable(enabled = !isWorking) { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        if (vpnState == VpnState.CONNECTING) {
+        if (isWorking) {
             CircularProgressIndicator(
                 color = VolyaPrimary,
                 modifier = Modifier.size(48.dp)
