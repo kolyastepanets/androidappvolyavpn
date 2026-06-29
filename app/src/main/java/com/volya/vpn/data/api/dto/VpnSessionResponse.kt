@@ -19,7 +19,24 @@ data class VpnSessionDto(
 data class InterfaceDto(
     @Json(name = "address") val address: String,
     @Json(name = "dns") val dns: String,
-    @Json(name = "mtu") val mtu: Int
+    @Json(name = "mtu") val mtu: Int,
+    // AmneziaWG obfuscation. Defaults keep plain-WireGuard behaviour if the server
+    // omits these (e.g. an older backend), so the client is forward/backward compatible.
+    @Json(name = "amnezia") val amnezia: Boolean = false,
+    @Json(name = "awg") val awg: AwgDto = AwgDto()
+)
+
+@JsonClass(generateAdapter = true)
+data class AwgDto(
+    @Json(name = "jc") val jc: Int = 0,
+    @Json(name = "jmin") val jmin: Int = 0,
+    @Json(name = "jmax") val jmax: Int = 0,
+    @Json(name = "s1") val s1: Int = 0,
+    @Json(name = "s2") val s2: Int = 0,
+    @Json(name = "h1") val h1: Int = 0,
+    @Json(name = "h2") val h2: Int = 0,
+    @Json(name = "h3") val h3: Int = 0,
+    @Json(name = "h4") val h4: Int = 0
 )
 
 @JsonClass(generateAdapter = true)

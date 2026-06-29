@@ -129,8 +129,8 @@ dependencies {
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.googleid)
 
-    // WireGuard
-    implementation(libs.wireguard.tunnel)
+    // AmneziaWG (obfuscated WireGuard fork)
+    implementation(libs.amneziawg.tunnel)
 
     // Testing
     testImplementation(libs.junit)

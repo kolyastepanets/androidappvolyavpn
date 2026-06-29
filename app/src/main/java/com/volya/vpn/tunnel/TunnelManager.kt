@@ -3,22 +3,20 @@ package com.volya.vpn.tunnel
 import android.content.Context
 import com.volya.vpn.data.api.dto.VpnSessionDto
 import com.volya.vpn.data.local.WgKeyStore
-import com.wireguard.android.backend.Backend
-import com.wireguard.android.backend.GoBackend
-import com.wireguard.android.backend.Tunnel
-import com.wireguard.config.Config
-import com.wireguard.config.InetEndpoint
-import com.wireguard.config.InetNetwork
-import com.wireguard.config.Interface
-import com.wireguard.config.Peer
-import com.wireguard.crypto.Key
-import com.wireguard.crypto.KeyPair
+import org.amnezia.awg.backend.Backend
+import org.amnezia.awg.backend.GoBackend
+import org.amnezia.awg.backend.Tunnel
+import org.amnezia.awg.config.Config
+import org.amnezia.awg.crypto.Key
+import org.amnezia.awg.crypto.KeyPair
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
+import java.io.BufferedReader
+import java.io.StringReader
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -73,11 +71,14 @@ class TunnelManager @Inject constructor(
     suspend fun connect(session: VpnSessionDto, serverName: String) {
         _state.value = VpnState.CONNECTING
 
-        val privateKey = getOrCreateKeyPair().privateKey
-        val config = buildConfig(privateKey, session)
+        // Constructed up front so the catch block can tear it down; its constructor
+        // can't throw. Config parsing can, so it stays inside the try.
         val newTunnel = VolyaTunnel("volya")
 
         try {
+            val privateKey = getOrCreateKeyPair().privateKey
+            val config = buildConfig(privateKey, session)
+
             // setState resolves the endpoint hostname and blocks — must run off the main thread.
             withContext(Dispatchers.IO) {
                 backend.setState(newTunnel, Tunnel.State.UP, config)
@@ -141,26 +142,44 @@ class TunnelManager @Inject constructor(
         }
     }
 
+    /**
+     * Builds the tunnel config from a wg-quick-style text blob and parses it with the
+     * AmneziaWG parser. We go via text rather than the builder setters so the
+     * obfuscation keys (Jc/Jmin/.../H4) are expressed in their canonical config form —
+     * AmneziaWG's stable public contract — and are only emitted for obfuscated servers,
+     * keeping plain-WireGuard configs byte-identical.
+     */
     private fun buildConfig(privateKey: Key, session: VpnSessionDto): Config {
-        val interfaceBuilder = Interface.Builder()
-            .parsePrivateKey(privateKey.toBase64())
-            .parseAddresses(session.iface.address)
-            .parseDnsServers(session.iface.dns)
-            .setMtu(session.iface.mtu)
+        val iface = session.iface
+        val peer = session.peer
 
-        val peerBuilder = Peer.Builder()
-            .parsePublicKey(session.peer.publicKey)
-            .parseEndpoint(session.peer.endpoint)
-            .parsePersistentKeepalive(session.peer.persistentKeepalive.toString())
-
-        session.peer.allowedIps.split(",").map { it.trim() }.forEach { ip ->
-            peerBuilder.parseAllowedIPs(ip)
+        val text = buildString {
+            appendLine("[Interface]")
+            appendLine("PrivateKey = ${privateKey.toBase64()}")
+            appendLine("Address = ${iface.address}")
+            appendLine("DNS = ${iface.dns}")
+            appendLine("MTU = ${iface.mtu}")
+            if (iface.amnezia) {
+                val awg = iface.awg
+                appendLine("Jc = ${awg.jc}")
+                appendLine("Jmin = ${awg.jmin}")
+                appendLine("Jmax = ${awg.jmax}")
+                appendLine("S1 = ${awg.s1}")
+                appendLine("S2 = ${awg.s2}")
+                appendLine("H1 = ${awg.h1}")
+                appendLine("H2 = ${awg.h2}")
+                appendLine("H3 = ${awg.h3}")
+                appendLine("H4 = ${awg.h4}")
+            }
+            appendLine()
+            appendLine("[Peer]")
+            appendLine("PublicKey = ${peer.publicKey}")
+            appendLine("Endpoint = ${peer.endpoint}")
+            appendLine("AllowedIPs = ${peer.allowedIps}")
+            appendLine("PersistentKeepalive = ${peer.persistentKeepalive}")
         }
 
-        return Config.Builder()
-            .setInterface(interfaceBuilder.build())
-            .addPeer(peerBuilder.build())
-            .build()
+        return BufferedReader(StringReader(text)).use { Config.parse(it) }
     }
 
     private class VolyaTunnel(private val tunnelName: String) : Tunnel {
