@@ -18,7 +18,8 @@ data class VpnSessionDto(
 @JsonClass(generateAdapter = true)
 data class InterfaceDto(
     @Json(name = "address") val address: String,
-    @Json(name = "dns") val dns: String
+    @Json(name = "dns") val dns: String,
+    @Json(name = "mtu") val mtu: Int
 )
 
 @JsonClass(generateAdapter = true)

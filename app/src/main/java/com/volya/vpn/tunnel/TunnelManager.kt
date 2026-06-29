@@ -102,6 +102,7 @@ class TunnelManager @Inject constructor(
             .parsePrivateKey(privateKey.toBase64())
             .parseAddresses(session.iface.address)
             .parseDnsServers(session.iface.dns)
+            .setMtu(session.iface.mtu)
 
         val peerBuilder = Peer.Builder()
             .parsePublicKey(session.peer.publicKey)
