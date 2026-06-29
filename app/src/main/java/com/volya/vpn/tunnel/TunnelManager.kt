@@ -15,6 +15,7 @@ import com.wireguard.crypto.Key
 import com.wireguard.crypto.KeyPair
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
@@ -26,6 +27,16 @@ enum class VpnState {
     CONNECTING,
     CONNECTED
 }
+
+/**
+ * The local tunnel interface came up but no WireGuard handshake completed in time,
+ * so the server is effectively unreachable — it's down, the endpoint is wrong, or
+ * the network is dropping WireGuard traffic (DPI). Thrown instead of reporting a
+ * fake "Connected" with no internet.
+ */
+class HandshakeTimeoutException : Exception(
+    "Couldn't reach the VPN server. Your network may be blocking the connection."
+)
 
 @Singleton
 class TunnelManager @Inject constructor(
@@ -62,24 +73,57 @@ class TunnelManager @Inject constructor(
     suspend fun connect(session: VpnSessionDto, serverName: String) {
         _state.value = VpnState.CONNECTING
 
+        val privateKey = getOrCreateKeyPair().privateKey
+        val config = buildConfig(privateKey, session)
+        val newTunnel = VolyaTunnel("volya")
+
         try {
-            val privateKey = getOrCreateKeyPair().privateKey
-
-            val config = buildConfig(privateKey, session)
-            val newTunnel = VolyaTunnel("volya")
-
             // setState resolves the endpoint hostname and blocks — must run off the main thread.
             withContext(Dispatchers.IO) {
                 backend.setState(newTunnel, Tunnel.State.UP, config)
             }
 
+            // Bringing the local TUN interface UP always "succeeds" — it says nothing
+            // about whether we can actually reach the server. Wait for a real handshake
+            // before claiming CONNECTED, so a blackholed tunnel (server down, wrong
+            // endpoint, or DPI dropping WireGuard) surfaces as a failure instead of a
+            // fake "Connected" with no internet.
+            awaitHandshake(newTunnel)
+
             tunnel = newTunnel
             _connectedServer.value = serverName
             _state.value = VpnState.CONNECTED
         } catch (e: Exception) {
-            _state.value = VpnState.DISCONNECTED
+            // Tear the half-open tunnel back down so we don't leave a dead interface up.
+            runCatching {
+                withContext(Dispatchers.IO) { backend.setState(newTunnel, Tunnel.State.DOWN, null) }
+            }
+            tunnel = null
             _connectedServer.value = null
+            _state.value = VpnState.DISCONNECTED
             throw e
+        }
+    }
+
+    /**
+     * Polls the backend until a peer reports a completed handshake, or throws
+     * [HandshakeTimeoutException] after [HANDSHAKE_TIMEOUT_MS]. The handshake is the
+     * first thing that requires the server to actually answer, so it's our earliest
+     * reliable proof the tunnel can carry traffic.
+     */
+    private suspend fun awaitHandshake(tunnel: Tunnel) {
+        withContext(Dispatchers.IO) {
+            var waited = 0L
+            while (waited < HANDSHAKE_TIMEOUT_MS) {
+                val stats = backend.getStatistics(tunnel)
+                val handshaken = stats.peers().any { key ->
+                    (stats.peer(key)?.latestHandshakeEpochMillis ?: 0L) > 0L
+                }
+                if (handshaken) return@withContext
+                delay(HANDSHAKE_POLL_INTERVAL_MS)
+                waited += HANDSHAKE_POLL_INTERVAL_MS
+            }
+            throw HandshakeTimeoutException()
         }
     }
 
@@ -122,5 +166,12 @@ class TunnelManager @Inject constructor(
     private class VolyaTunnel(private val tunnelName: String) : Tunnel {
         override fun getName(): String = tunnelName
         override fun onStateChange(newState: Tunnel.State) {}
+    }
+
+    companion object {
+        // WireGuard re-attempts the handshake every ~5s; allow two attempts plus slack
+        // before declaring the server unreachable.
+        private const val HANDSHAKE_TIMEOUT_MS = 12_000L
+        private const val HANDSHAKE_POLL_INTERVAL_MS = 500L
     }
 }
