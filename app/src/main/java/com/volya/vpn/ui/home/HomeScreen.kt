@@ -52,6 +52,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -294,6 +295,9 @@ private fun ServerSelector(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            // Dim the selector while the tunnel is up/connecting: it's not tappable then
+            // (server can't change mid-connection), so it should read as disabled.
+            .alpha(if (enabled) 1f else 0.5f)
             .onSizeChanged { fieldWidthPx = it.width },
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
