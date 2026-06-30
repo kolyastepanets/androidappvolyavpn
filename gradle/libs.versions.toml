@@ -14,10 +14,8 @@ moshi = "1.15.1"
 securityCrypto = "1.1.0-alpha06"
 credentials = "1.3.0"
 googleid = "1.1.1"
-# Custom WireGuard-android fork (served from the maven repo in settings.gradle.kts).
-# This fork carries the AmneziaWG obfuscation support; the config keys are emitted in
-# TunnelManager.buildConfig. See docs/AMNEZIAWG_MIGRATION.md in the backend repo.
-wireguard = "1.0.20260102"
+# AmneziaWG tunnel is vendored as a prebuilt AAR in app/libs (see app/build.gradle.kts).
+# amnezia-vpn/amneziawg-android is not published to Maven, so there is no version pin here.
 ksp = "2.1.0-1.0.29"
 junit = "4.13.2"
 mockk = "1.13.13"
@@ -56,7 +54,6 @@ okhttp-logging = { group = "com.squareup.okhttp3", name = "logging-interceptor",
 moshi = { group = "com.squareup.moshi", name = "moshi-kotlin", version.ref = "moshi" }
 moshi-codegen = { group = "com.squareup.moshi", name = "moshi-kotlin-codegen", version.ref = "moshi" }
 
-wireguard-tunnel = { group = "com.wireguard.android", name = "tunnel", version.ref = "wireguard" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }

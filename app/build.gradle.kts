@@ -129,8 +129,12 @@ dependencies {
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.googleid)
 
-    // WireGuard (custom fork with AmneziaWG obfuscation)
-    implementation(libs.wireguard.tunnel)
+    // AmneziaWG tunnel — vendored prebuilt AAR built from amnezia-vpn/amneziawg-android
+    // (not published to Maven/JitPack). Flat AARs don't carry POM transitives, so the
+    // tunnel module's runtime deps are declared explicitly.
+    implementation(files("libs/amneziawg-tunnel.aar"))
+    implementation("androidx.annotation:annotation:1.9.1")
+    implementation("androidx.collection:collection:1.4.5")
 
     // Testing
     testImplementation(libs.junit)
