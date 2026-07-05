@@ -3,6 +3,8 @@ package com.volya.vpn.data.repository
 import com.volya.vpn.data.api.VolyaApi
 import com.volya.vpn.data.api.dto.VpnSessionRequest
 import com.volya.vpn.data.api.dto.VpnSessionResponse
+import org.json.JSONObject
+import retrofit2.HttpException
 
 class VpnRepository(private val api: VolyaApi) {
 
@@ -16,8 +18,21 @@ class VpnRepository(private val api: VolyaApi) {
                 VpnSessionRequest(serverId, deviceName, devicePublicKey)
             )
             Result.success(response)
+        } catch (e: HttpException) {
+            // The API returns a human-readable reason (e.g. the device limit or an
+            // account suspension) in {"error": "..."} — surface it instead of a bare
+            // "HTTP 403". Fall back to the generic message if the body is missing.
+            Result.failure(Exception(serverError(e) ?: "Failed to create VPN session: ${e.message}"))
         } catch (e: Exception) {
             Result.failure(Exception("Failed to create VPN session: ${e.message}"))
         }
     }
+
+    private fun serverError(e: HttpException): String? =
+        try {
+            e.response()?.errorBody()?.string()?.takeIf { it.isNotBlank() }
+                ?.let { JSONObject(it).optString("error").takeIf(String::isNotBlank) }
+        } catch (_: Exception) {
+            null
+        }
 }
