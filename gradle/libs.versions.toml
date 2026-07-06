@@ -14,6 +14,7 @@ moshi = "1.15.1"
 securityCrypto = "1.1.0-alpha06"
 credentials = "1.3.0"
 googleid = "1.1.1"
+billing = "7.1.1"
 # AmneziaWG tunnel is vendored as a prebuilt AAR in app/libs (see app/build.gradle.kts).
 # amnezia-vpn/amneziawg-android is not published to Maven, so there is no version pin here.
 ksp = "2.1.0-1.0.29"
@@ -42,6 +43,9 @@ androidx-security-crypto = { group = "androidx.security", name = "security-crypt
 androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
 androidx-credentials-play-services-auth = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentials" }
 googleid = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleid" }
+
+# Google Play Billing (in-app subscriptions) with Kotlin coroutine extensions.
+billing-ktx = { group = "com.android.billingclient", name = "billing-ktx", version.ref = "billing" }
 
 hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref = "hilt" }
 hilt-compiler = { group = "com.google.dagger", name = "hilt-compiler", version.ref = "hilt" }

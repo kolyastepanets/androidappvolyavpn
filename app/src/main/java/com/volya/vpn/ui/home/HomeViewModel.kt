@@ -4,8 +4,10 @@ import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.volya.vpn.data.api.dto.ServerDto
+import com.volya.vpn.data.repository.AccountRepository
 import com.volya.vpn.data.repository.AuthRepository
 import com.volya.vpn.data.repository.ServerRepository
+import com.volya.vpn.data.repository.SubscriptionRequiredException
 import com.volya.vpn.data.repository.VpnRepository
 import com.volya.vpn.tunnel.TunnelManager
 import com.volya.vpn.tunnel.VpnState
@@ -21,7 +23,11 @@ data class HomeUiState(
     val isLoadingServers: Boolean = false,
     val isConnecting: Boolean = false,
     val error: String? = null,
-    val isLoggedOut: Boolean = false
+    val isLoggedOut: Boolean = false,
+    // Null until the first /me check resolves; false shows the "Subscribe" affordance.
+    val isSubscribed: Boolean? = null,
+    // One-shot: set true to route to the paywall, cleared by onPaywallShown().
+    val navigateToPaywall: Boolean = false
 )
 
 @HiltViewModel
@@ -29,6 +35,7 @@ class HomeViewModel @Inject constructor(
     private val serverRepository: ServerRepository,
     private val vpnRepository: VpnRepository,
     private val authRepository: AuthRepository,
+    private val accountRepository: AccountRepository,
     val tunnelManager: TunnelManager
 ) : ViewModel() {
 
@@ -104,6 +111,10 @@ class HomeViewModel @Inject constructor(
                 ).getOrThrow()
 
                 tunnelManager.connect(response.vpnSession, server.displayName)
+            } catch (e: SubscriptionRequiredException) {
+                // No active subscription: send the user to the paywall instead of a
+                // dead-end error. The reactive counterpart to the proactive /me check.
+                _uiState.value = _uiState.value.copy(isSubscribed = false, navigateToPaywall = true)
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     error = e.message ?: "Connection failed: ${e.javaClass.simpleName}"
@@ -112,6 +123,25 @@ class HomeViewModel @Inject constructor(
                 _uiState.value = _uiState.value.copy(isConnecting = false)
             }
         }
+    }
+
+    /** Proactively learn entitlement so the UI can offer "Subscribe" before a connect. */
+    fun checkEntitlement() {
+        viewModelScope.launch {
+            accountRepository.getEntitlement().onSuccess { entitlement ->
+                _uiState.value = _uiState.value.copy(isSubscribed = entitlement.subscribed)
+            }
+        }
+    }
+
+    /** Open the paywall from an explicit "Subscribe" tap. */
+    fun openPaywall() {
+        _uiState.value = _uiState.value.copy(navigateToPaywall = true)
+    }
+
+    /** Clear the one-shot navigation flag once the paywall has been shown. */
+    fun onPaywallShown() {
+        _uiState.value = _uiState.value.copy(navigateToPaywall = false)
     }
 
     fun disconnect() {

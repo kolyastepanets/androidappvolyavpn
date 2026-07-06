@@ -73,7 +73,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
-    onLoggedOut: () -> Unit
+    onLoggedOut: () -> Unit,
+    onNavigateToPaywall: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val vpnState by viewModel.vpnState.collectAsState()
@@ -97,9 +98,19 @@ fun HomeScreen(
         if (uiState.isLoggedOut) onLoggedOut()
     }
 
+    // Route to the paywall when a connect attempt (or an explicit tap) requests it.
+    LaunchedEffect(uiState.navigateToPaywall) {
+        if (uiState.navigateToPaywall) {
+            onNavigateToPaywall()
+            viewModel.onPaywallShown()
+        }
+    }
+
     // Covers the initial load too — ON_RESUME fires when the screen first appears.
+    // Re-checks entitlement on resume so returning from the paywall clears the banner.
     LifecycleResumeEffect(Unit) {
         viewModel.refreshServers()
+        viewModel.checkEntitlement()
         onPauseOrDispose { }
     }
 
@@ -190,6 +201,15 @@ fun HomeScreen(
                     }
                 }
             )
+
+            // Proactive paywall hook: once /me reports no subscription, offer to subscribe
+            // up front instead of waiting for a connect attempt to 402.
+            if (uiState.isSubscribed == false && vpnState == VpnState.DISCONNECTED) {
+                Spacer(modifier = Modifier.height(16.dp))
+                TextButton(onClick = { viewModel.openPaywall() }) {
+                    Text(stringResource(R.string.subscribe_cta))
+                }
+            }
 
             Spacer(modifier = Modifier.height(48.dp))
 

@@ -1,8 +1,10 @@
 package com.volya.vpn.data.api
 
 import com.volya.vpn.data.api.dto.AuthResponse
+import com.volya.vpn.data.api.dto.EntitlementResponse
 import com.volya.vpn.data.api.dto.GoogleAuthRequest
 import com.volya.vpn.data.api.dto.LoginRequest
+import com.volya.vpn.data.api.dto.PlayPurchaseRequest
 import com.volya.vpn.data.api.dto.ServerDto
 import com.volya.vpn.data.api.dto.SignupRequest
 import com.volya.vpn.data.api.dto.VpnSessionRequest
@@ -32,4 +34,10 @@ interface VolyaApi {
 
     @POST("/api/v1/vpn_sessions")
     suspend fun createVpnSession(@Body request: VpnSessionRequest): VpnSessionResponse
+
+    @GET("/api/v1/me")
+    suspend fun me(): EntitlementResponse
+
+    @POST("/api/v1/play_purchases")
+    suspend fun verifyPlayPurchase(@Body request: PlayPurchaseRequest): EntitlementResponse
 }

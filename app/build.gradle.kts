@@ -25,6 +25,15 @@ android {
             "GOOGLE_SERVER_CLIENT_ID",
             "\"${project.findProperty("GOOGLE_SERVER_CLIENT_ID") ?: ""}\""
         )
+
+        // The single Google Play subscription product id (its base plans are the
+        // monthly/annual/two-year tiers). Matches the backend's PLAY_PRODUCT_ID.
+        // Set PLAY_PRODUCT_ID in gradle.properties; defaults to "premium".
+        buildConfigField(
+            "String",
+            "PLAY_PRODUCT_ID",
+            "\"${project.findProperty("PLAY_PRODUCT_ID") ?: "premium"}\""
+        )
     }
 
     signingConfigs {
@@ -128,6 +137,9 @@ dependencies {
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.googleid)
+
+    // Google Play Billing (in-app subscriptions)
+    implementation(libs.billing.ktx)
 
     // AmneziaWG tunnel — vendored prebuilt AAR built from amnezia-vpn/amneziawg-android
     // (not published to Maven/JitPack). Flat AARs don't carry POM transitives, so the

@@ -11,11 +11,14 @@ import com.volya.vpn.ui.auth.LoginScreen
 import com.volya.vpn.ui.auth.SignupScreen
 import com.volya.vpn.ui.home.HomeScreen
 import com.volya.vpn.ui.home.HomeViewModel
+import com.volya.vpn.ui.paywall.PaywallScreen
+import com.volya.vpn.ui.paywall.PaywallViewModel
 
 object Routes {
     const val LOGIN = "login"
     const val SIGNUP = "signup"
     const val HOME = "home"
+    const val PAYWALL = "paywall"
 }
 
 @Composable
@@ -67,7 +70,20 @@ fun NavGraph() {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(Routes.HOME) { inclusive = true }
                     }
+                },
+                onNavigateToPaywall = {
+                    navController.navigate(Routes.PAYWALL)
                 }
+            )
+        }
+
+        composable(Routes.PAYWALL) {
+            val paywallViewModel: PaywallViewModel = hiltViewModel()
+            PaywallScreen(
+                viewModel = paywallViewModel,
+                onClose = { navController.popBackStack() },
+                // On a verified purchase, return to Home; its resume re-checks entitlement.
+                onPurchased = { navController.popBackStack() }
             )
         }
     }
