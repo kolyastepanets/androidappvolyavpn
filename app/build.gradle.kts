@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.google.services)
 }
 
 android {
@@ -140,6 +141,10 @@ dependencies {
 
     // Google Play Billing (in-app subscriptions)
     implementation(libs.billing.ktx)
+
+    // Firebase / Google Analytics — BOM keeps Firebase artifact versions aligned.
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.analytics)
 
     // AmneziaWG tunnel — vendored prebuilt AAR built from amnezia-vpn/amneziawg-android
     // (not published to Maven/JitPack). Flat AARs don't carry POM transitives, so the

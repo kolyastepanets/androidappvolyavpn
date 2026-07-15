@@ -39,8 +39,7 @@ class PaywallViewModel @Inject constructor(
     private data class PlanMeta(val order: Int, val title: String, val badge: String?)
     private val planMeta = mapOf(
         "monthly" to PlanMeta(0, "Monthly", null),
-        "annual" to PlanMeta(1, "Annual", "Best value"),
-        "two-year" to PlanMeta(2, "2-Year", "Launch deal")
+        "yearly" to PlanMeta(1, "Annual", "Best value")
     )
 
     init {
