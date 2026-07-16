@@ -77,7 +77,10 @@ class BillingManager @Inject constructor(
 
     /** The base plans available under [productId], newest offer per base plan. */
     suspend fun queryPlans(productId: String): List<PlanOption> {
-        if (!ensureConnected()) return emptyList()
+        if (!ensureConnected()) {
+            Log.w(TAG, "queryPlans: billing not connected (app not installed from Play, outdated Play Store, or no Google account)")
+            return emptyList()
+        }
 
         val params = QueryProductDetailsParams.newBuilder()
             .setProductList(
@@ -96,7 +99,10 @@ class BillingManager @Inject constructor(
             return emptyList()
         }
 
-        val product = result.productDetailsList?.firstOrNull() ?: return emptyList()
+        val product = result.productDetailsList?.firstOrNull() ?: run {
+            Log.w(TAG, "queryPlans: no product returned for id='$productId' (id mismatch, plan not Active, or build not recognized by Play)")
+            return emptyList()
+        }
 
         // One entry per base plan; take its first pricing phase (the recurring price).
         return product.subscriptionOfferDetails.orEmpty()
