@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.volya.vpn.BuildConfig
 import com.volya.vpn.data.billing.PlanOption
+import com.volya.vpn.data.repository.AccountRepository
 import com.volya.vpn.data.repository.BillingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,13 +24,15 @@ data class PaywallUiState(
     val plans: List<PlanUi> = emptyList(),
     val isLoading: Boolean = true,
     val isVerifying: Boolean = false,
+    val isRefreshing: Boolean = false,
     val error: String? = null,
     val purchased: Boolean = false
 )
 
 @HiltViewModel
 class PaywallViewModel @Inject constructor(
-    private val billingRepository: BillingRepository
+    private val billingRepository: BillingRepository,
+    private val accountRepository: AccountRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PaywallUiState())
@@ -103,6 +106,26 @@ class PaywallViewModel @Inject constructor(
 
     fun purchase(activity: Activity, plan: PlanUi) {
         billingRepository.launchPurchase(activity, plan.option)
+    }
+
+    // Re-reads entitlement from the backend (GET /api/v1/me) so a user who just
+    // subscribed on the website unlocks without restarting the app. On success we
+    // flip `purchased`, which closes the paywall and returns to the connect flow.
+    fun refreshEntitlement() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isRefreshing = true, error = null)
+            accountRepository.getEntitlement()
+                .onSuccess { entitlement ->
+                    _uiState.value = _uiState.value.copy(
+                        isRefreshing = false,
+                        purchased = entitlement.subscribed,
+                        error = if (entitlement.subscribed) null else "No active subscription found yet. If you just subscribed, give it a moment and try again."
+                    )
+                }
+                .onFailure { e ->
+                    _uiState.value = _uiState.value.copy(isRefreshing = false, error = e.message)
+                }
+        }
     }
 
     fun clearError() {
