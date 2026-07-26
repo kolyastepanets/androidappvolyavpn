@@ -39,7 +39,8 @@ class HandshakeTimeoutException : Exception(
 @Singleton
 class TunnelManager @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val wgKeyStore: WgKeyStore
+    private val wgKeyStore: WgKeyStore,
+    private val wstunnel: WstunnelClient
 ) {
     private val backend: Backend by lazy { GoBackend(context) }
     private var tunnel: VolyaTunnel? = null
@@ -79,6 +80,13 @@ class TunnelManager @Inject constructor(
             val privateKey = getOrCreateKeyPair().privateKey
             val config = buildConfig(privateKey, session)
 
+            // For a wss server the awg Endpoint is 127.0.0.1:<localPort>, so the local
+            // wstunnel client must be listening BEFORE the tunnel comes up or the first
+            // handshake packets hit a closed port. Blocks until its listener is ready.
+            session.transport?.takeIf { it.isWss }?.let { transport ->
+                withContext(Dispatchers.IO) { wstunnel.start(transport) }
+            }
+
             // setState resolves the endpoint hostname and blocks — must run off the main thread.
             withContext(Dispatchers.IO) {
                 backend.setState(newTunnel, Tunnel.State.UP, config)
@@ -95,10 +103,12 @@ class TunnelManager @Inject constructor(
             _connectedServer.value = serverName
             _state.value = VpnState.CONNECTED
         } catch (e: Exception) {
-            // Tear the half-open tunnel back down so we don't leave a dead interface up.
+            // Tear the half-open tunnel back down so we don't leave a dead interface up,
+            // and kill the wstunnel process so it doesn't linger after a failed connect.
             runCatching {
                 withContext(Dispatchers.IO) { backend.setState(newTunnel, Tunnel.State.DOWN, null) }
             }
+            runCatching { withContext(Dispatchers.IO) { wstunnel.stop() } }
             tunnel = null
             _connectedServer.value = null
             _state.value = VpnState.DISCONNECTED
@@ -136,6 +146,9 @@ class TunnelManager @Inject constructor(
                 }
             }
         } finally {
+            // Always stop wstunnel (no-op if it wasn't running) so a wss disconnect
+            // doesn't leave the child process holding the local UDP port.
+            runCatching { withContext(Dispatchers.IO) { wstunnel.stop() } }
             tunnel = null
             _connectedServer.value = null
             _state.value = VpnState.DISCONNECTED
@@ -152,6 +165,7 @@ class TunnelManager @Inject constructor(
     private fun buildConfig(privateKey: Key, session: VpnSessionDto): Config {
         val iface = session.iface
         val peer = session.peer
+        val wss = session.transport?.takeIf { it.isWss }
 
         val text = buildString {
             appendLine("[Interface]")
@@ -159,6 +173,12 @@ class TunnelManager @Inject constructor(
             appendLine("Address = ${iface.address}")
             appendLine("DNS = ${iface.dns}")
             appendLine("MTU = ${iface.mtu}")
+            // Route our own package around the tunnel. The wstunnel child runs under this
+            // app's UID, so excluding the package keeps its TLS uplink off the VPN it
+            // feeds — otherwise awg would try to tunnel wstunnel's own traffic (a loop).
+            if (wss != null) {
+                appendLine("ExcludedApplications = ${context.packageName}")
+            }
             if (iface.amnezia) {
                 val awg = iface.awg
                 appendLine("Jc = ${awg.jc}")
@@ -174,7 +194,10 @@ class TunnelManager @Inject constructor(
             appendLine()
             appendLine("[Peer]")
             appendLine("PublicKey = ${peer.publicKey}")
-            appendLine("Endpoint = ${peer.endpoint}")
+            // For wss, awg talks to the local wstunnel listener instead of the real host;
+            // wstunnel carries it to the server inside TLS. Otherwise dial the endpoint.
+            val endpoint = if (wss != null) "127.0.0.1:${wss.localPort}" else peer.endpoint
+            appendLine("Endpoint = $endpoint")
             appendLine("AllowedIPs = ${peer.allowedIps}")
             appendLine("PersistentKeepalive = ${peer.persistentKeepalive}")
         }
