@@ -15,8 +15,8 @@ android {
         applicationId = "com.volya.vpn"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.0.3"
+        versionCode = 5
+        versionName = "1.0.4"
 
         // Web (server) OAuth client ID used to request a Google ID token for the
         // backend. Set GOOGLE_SERVER_CLIENT_ID in gradle.properties (or ~/.gradle/
