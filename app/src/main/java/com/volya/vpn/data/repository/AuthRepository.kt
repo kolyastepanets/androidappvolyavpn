@@ -16,10 +16,14 @@ class AuthRepository(
 
     fun isLoggedIn(): Boolean = tokenStore.isLoggedIn()
 
+    /** Locally cached email of the logged-in account, or null if unknown. */
+    fun currentEmail(): String? = tokenStore.getEmail()
+
     suspend fun login(email: String, password: String): Result<AuthResponse> {
         return try {
             val response = api.login(LoginRequest(LoginCredentials(email, password)))
             if (response.isSuccessful && response.body() != null) {
+                tokenStore.saveEmail(response.body()!!.user.email)
                 Result.success(response.body()!!)
             } else {
                 val errorMsg = when (response.code()) {
@@ -39,6 +43,7 @@ class AuthRepository(
                 SignupRequest(SignupCredentials(email, password, passwordConfirmation))
             )
             if (response.isSuccessful && response.body() != null) {
+                tokenStore.saveEmail(response.body()!!.user.email)
                 Result.success(response.body()!!)
             } else {
                 val errorMsg = when (response.code()) {
@@ -56,6 +61,7 @@ class AuthRepository(
         return try {
             val response = api.googleAuth(GoogleAuthRequest(idToken))
             if (response.isSuccessful && response.body() != null) {
+                tokenStore.saveEmail(response.body()!!.user.email)
                 Result.success(response.body()!!)
             } else {
                 val errorMsg = when (response.code()) {

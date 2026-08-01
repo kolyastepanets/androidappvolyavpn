@@ -18,6 +18,16 @@
     <string name="select_server">Select server</string>
     <string name="select_server_required">Please select a server first</string>
     <string name="subscribe_cta">Subscribe to connect</string>
+    <string name="profile">Profile</string>
+    <string name="account">Account</string>
+    <string name="back">Back</string>
+    <string name="subscription">Subscription</string>
+    <string name="subscription_active">Active</string>
+    <string name="subscription_none">No active subscription</string>
+    <string name="subscription_plan">Plan: %s</string>
+    <string name="subscription_renews">Renews %s</string>
+    <string name="subscription_cancels">Cancels %s</string>
+    <string name="profile_load_error">Couldn\'t refresh account details</string>
     <string name="logout">Log out</string>
     <string name="logout_confirm_title">Log out?</string>
     <string name="logout_confirm_message">You\'ll need to log in again to use the VPN.</string>

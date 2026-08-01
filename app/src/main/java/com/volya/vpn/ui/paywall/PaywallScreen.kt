@@ -31,6 +31,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -99,48 +100,63 @@ fun PaywallScreen(
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(8.dp))
-            // In-app (Google Play) billing is postponed; subscriptions are sold on the
-            // web (Stripe). The app only reads entitlement from GET /api/v1/me, so a user
-            // who subscribes on the website and signs in here is unlocked automatically.
-            // NOTE: to stay within Google Play's anti-steering policy, this screen does not
-            // deep-link into an external payment flow — it just states where to subscribe.
             Text(
-                text = "An active subscription is required to connect. Subscribe on our " +
-                    "website, then sign in here with the same account to unlock access.",
+                text = "An active subscription is required to connect. Choose a plan to unlock unlimited access.",
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
             )
             Spacer(Modifier.height(24.dp))
-            Text(
-                text = "volyavpn.com",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = VolyaPrimary
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "Already subscribed? Tap below to re-check your subscription.",
-                style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-            )
-            Spacer(Modifier.height(24.dp))
-            Button(
+
+            when {
+                uiState.isLoading -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = VolyaPrimary)
+                    }
+                }
+
+                uiState.plans.isEmpty() -> {
+                    Text(
+                        text = "Plans are unavailable right now. Please try again later.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                else -> {
+                    uiState.plans.forEach { plan ->
+                        PlanCard(
+                            plan = plan,
+                            enabled = !uiState.isVerifying,
+                            onClick = { activity?.let { viewModel.purchase(it, plan) } }
+                        )
+                        Spacer(Modifier.height(12.dp))
+                    }
+                }
+            }
+
+            if (uiState.isVerifying) {
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Verifying purchase…", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+
+            // Secondary path for users who subscribed on the web (Stripe): re-read
+            // entitlement from GET /api/v1/me so they unlock without buying again.
+            Spacer(Modifier.height(16.dp))
+            TextButton(
                 onClick = { viewModel.refreshEntitlement() },
-                enabled = !uiState.isRefreshing,
-                modifier = Modifier.fillMaxWidth()
+                enabled = !uiState.isRefreshing
             ) {
                 if (uiState.isRefreshing) {
-                    CircularProgressIndicator(
-                        Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
                     Text("Checking…")
                 } else {
-                    Text("Refresh subscription status")
+                    Text("Already subscribed on the web? Refresh status")
                 }
             }
         }

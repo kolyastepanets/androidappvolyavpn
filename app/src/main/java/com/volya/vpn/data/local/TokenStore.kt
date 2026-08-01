@@ -23,8 +23,17 @@ class TokenStore(context: Context) {
         return prefs.getString(KEY_JWT, null)
     }
 
+    /** Cached account email so the profile screen can render instantly and offline. */
+    fun saveEmail(email: String) {
+        prefs.edit().putString(KEY_EMAIL, email).apply()
+    }
+
+    fun getEmail(): String? {
+        return prefs.getString(KEY_EMAIL, null)
+    }
+
     fun clearToken() {
-        prefs.edit().remove(KEY_JWT).apply()
+        prefs.edit().remove(KEY_JWT).remove(KEY_EMAIL).apply()
     }
 
     fun isLoggedIn(): Boolean {
@@ -33,5 +42,6 @@ class TokenStore(context: Context) {
 
     companion object {
         private const val KEY_JWT = "jwt_token"
+        private const val KEY_EMAIL = "account_email"
     }
 }

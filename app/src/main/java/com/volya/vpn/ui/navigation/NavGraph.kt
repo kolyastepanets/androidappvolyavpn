@@ -13,12 +13,15 @@ import com.volya.vpn.ui.home.HomeScreen
 import com.volya.vpn.ui.home.HomeViewModel
 import com.volya.vpn.ui.paywall.PaywallScreen
 import com.volya.vpn.ui.paywall.PaywallViewModel
+import com.volya.vpn.ui.profile.ProfileScreen
+import com.volya.vpn.ui.profile.ProfileViewModel
 
 object Routes {
     const val LOGIN = "login"
     const val SIGNUP = "signup"
     const val HOME = "home"
     const val PAYWALL = "paywall"
+    const val PROFILE = "profile"
 }
 
 @Composable
@@ -73,7 +76,18 @@ fun NavGraph() {
                 },
                 onNavigateToPaywall = {
                     navController.navigate(Routes.PAYWALL)
+                },
+                onNavigateToProfile = {
+                    navController.navigate(Routes.PROFILE)
                 }
+            )
+        }
+
+        composable(Routes.PROFILE) {
+            val profileViewModel: ProfileViewModel = hiltViewModel()
+            ProfileScreen(
+                viewModel = profileViewModel,
+                onBack = { navController.popBackStack() }
             )
         }
 
