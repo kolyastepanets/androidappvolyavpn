@@ -1,5 +1,6 @@
 package com.volya.vpn.di
 
+import com.squareup.moshi.Moshi
 import com.volya.vpn.data.api.VolyaApi
 import com.volya.vpn.data.billing.BillingManager
 import com.volya.vpn.data.local.TokenStore
@@ -20,8 +21,8 @@ object RepositoryModule {
 
     @Provides
     @Singleton
-    fun provideAuthRepository(api: VolyaApi, tokenStore: TokenStore): AuthRepository {
-        return AuthRepository(api, tokenStore)
+    fun provideAuthRepository(api: VolyaApi, tokenStore: TokenStore, moshi: Moshi): AuthRepository {
+        return AuthRepository(api, tokenStore, moshi)
     }
 
     @Provides

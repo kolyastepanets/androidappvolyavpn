@@ -31,7 +31,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -147,7 +146,13 @@ fun PaywallScreen(
             // Secondary path for users who subscribed on the web (Stripe): re-read
             // entitlement from GET /api/v1/me so they unlock without buying again.
             Spacer(Modifier.height(16.dp))
-            TextButton(
+            Text(
+                text = "Already subscribed on the web?",
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(8.dp))
+            Button(
                 onClick = { viewModel.refreshEntitlement() },
                 enabled = !uiState.isRefreshing
             ) {
@@ -156,7 +161,7 @@ fun PaywallScreen(
                     Spacer(Modifier.width(8.dp))
                     Text("Checking…")
                 } else {
-                    Text("Already subscribed on the web? Refresh status")
+                    Text("Refresh status")
                 }
             }
         }
