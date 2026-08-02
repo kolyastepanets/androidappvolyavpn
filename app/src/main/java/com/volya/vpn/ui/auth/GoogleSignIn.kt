@@ -75,6 +75,13 @@ object GoogleSignIn {
             }
             throw Unavailable("Unexpected credential type")
         } catch (e: GetCredentialCancellationException) {
+            // A genuine user dismiss lands here — but so does an immediate sheet dismiss
+            // caused by a config error (unregistered SHA-1 / wrong package), which looks
+            // identical on screen ("nothing happens"). Log it so the two are separable in
+            // logcat: a real dismiss follows a visible account picker; a config-driven one
+            // fires instantly. If sign-in "does nothing", check for this line right after
+            // the tap and cross-check the App Signing key SHA-1 in Play → Cloud Credentials.
+            Log.w(TAG, "Google sign-in cancelled (user dismiss OR config error, e.g. SHA-1/package mismatch)", e)
             throw Cancelled()
         } catch (e: NoCredentialException) {
             throw e // let the caller try the fallback flow
