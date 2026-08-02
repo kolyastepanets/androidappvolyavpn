@@ -1,8 +1,14 @@
 package com.volya.vpn.ui.profile
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +26,8 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,8 +46,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.volya.vpn.BuildConfig
 import com.volya.vpn.R
 import com.volya.vpn.data.api.dto.SubscriptionDto
 import com.volya.vpn.ui.theme.VolyaConnected
@@ -55,6 +65,8 @@ fun ProfileScreen(
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val loadErrorMessage = stringResource(R.string.profile_load_error)
+    val context = LocalContext.current
+    val manageErrorMessage = stringResource(R.string.subscription_manage_error)
 
     // Refresh account details from /me whenever the screen appears.
     LaunchedEffect(Unit) { viewModel.load() }
@@ -119,7 +131,8 @@ fun ProfileScreen(
             SubscriptionCard(
                 subscribed = uiState.subscribed,
                 subscription = uiState.subscription,
-                isLoading = uiState.isLoading && uiState.subscribed == null
+                isLoading = uiState.isLoading && uiState.subscribed == null,
+                onManageSubscription = { openPlaySubscriptions(context, manageErrorMessage) }
             )
         }
     }
@@ -154,7 +167,8 @@ private fun AccountCard(email: String?) {
 private fun SubscriptionCard(
     subscribed: Boolean?,
     subscription: SubscriptionDto?,
-    isLoading: Boolean
+    isLoading: Boolean,
+    onManageSubscription: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -216,6 +230,33 @@ private fun SubscriptionCard(
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
                         )
                     }
+
+                    // Google Play subscriptions are cancelled from the Play subscription
+                    // centre — deep-link there rather than cancelling server-side (Play
+                    // policy). Already-cancelling subs still get "Manage" to resubscribe.
+                    if (subscription?.provider == "play") {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        TextButton(
+                            onClick = onManageSubscription,
+                            contentPadding = PaddingValues(0.dp),
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = if (subscription.cancelAtPeriodEnd) {
+                                    VolyaPrimary
+                                } else {
+                                    VolyaDisconnected
+                                }
+                            )
+                        ) {
+                            Text(
+                                text = if (subscription.cancelAtPeriodEnd) {
+                                    stringResource(R.string.subscription_manage)
+                                } else {
+                                    stringResource(R.string.subscription_cancel)
+                                },
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+                    }
                 }
                 else -> {
                     // subscribed == false, or still null after a failed refresh.
@@ -227,5 +268,23 @@ private fun SubscriptionCard(
                 }
             }
         }
+    }
+}
+
+/**
+ * Opens Google Play's subscription centre for this app's product, where the user can
+ * cancel or change their plan. This is the Play-mandated cancellation path — there is
+ * no server-side user-cancel endpoint. Shows a toast if no browser/Play app can handle
+ * the deep link.
+ */
+private fun openPlaySubscriptions(context: Context, errorMessage: String) {
+    val uri = Uri.parse(
+        "https://play.google.com/store/account/subscriptions" +
+            "?sku=${BuildConfig.PLAY_PRODUCT_ID}&package=${context.packageName}"
+    )
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+    } catch (e: ActivityNotFoundException) {
+        Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show()
     }
 }

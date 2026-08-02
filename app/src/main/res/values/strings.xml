@@ -27,6 +27,9 @@
     <string name="subscription_plan">Plan: %s</string>
     <string name="subscription_renews">Renews %s</string>
     <string name="subscription_cancels">Cancels %s</string>
+    <string name="subscription_cancel">Cancel subscription</string>
+    <string name="subscription_manage">Manage subscription</string>
+    <string name="subscription_manage_error">Couldn\'t open subscription settings</string>
     <string name="profile_load_error">Couldn\'t refresh account details</string>
     <string name="logout">Log out</string>
     <string name="logout_confirm_title">Log out?</string>
