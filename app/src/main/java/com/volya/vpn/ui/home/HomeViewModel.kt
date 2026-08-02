@@ -9,6 +9,7 @@ import com.volya.vpn.data.repository.AuthRepository
 import com.volya.vpn.data.repository.ServerRepository
 import com.volya.vpn.data.repository.SubscriptionRequiredException
 import com.volya.vpn.data.repository.VpnRepository
+import com.volya.vpn.tunnel.ExitUnreachableException
 import com.volya.vpn.tunnel.TunnelManager
 import com.volya.vpn.tunnel.VpnState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -27,7 +28,20 @@ data class HomeUiState(
     // Null until the first /me check resolves; false shows the "Subscribe" affordance.
     val isSubscribed: Boolean? = null,
     // One-shot: set true to route to the paywall, cleared by onPaywallShown().
-    val navigateToPaywall: Boolean = false
+    val navigateToPaywall: Boolean = false,
+    // Set when the picked exit handshaked but is being throttled from this network;
+    // drives a "switch to another location" prompt. Cleared by dismissSuggestion().
+    val connectionSuggestion: ConnectionSuggestion? = null
+)
+
+/**
+ * A throttled-exit prompt: [failedServerName] is the exit that couldn't carry traffic,
+ * [alternative] is a location to offer instead (a Ukraine exit when available, since
+ * foreign-destination throttling doesn't touch it), or null if none is available.
+ */
+data class ConnectionSuggestion(
+    val failedServerName: String,
+    val alternative: ServerDto?
 )
 
 @HiltViewModel
@@ -80,6 +94,23 @@ class HomeViewModel @Inject constructor(
     }
 
     /**
+     * Pick a location to suggest when [failed] turns out to be throttled: prefer a
+     * Ukraine exit (foreign-destination throttling doesn't touch it), otherwise any
+     * other server. Null if [failed] is the only server available.
+     */
+    private fun suggestAlternative(failed: ServerDto?): ServerDto? {
+        val servers = _uiState.value.servers
+        return servers.firstOrNull {
+            it.country.equals("ukraine", ignoreCase = true) && it.id != failed?.id
+        } ?: servers.firstOrNull { it.id != failed?.id }
+    }
+
+    /** Dismiss the throttled-exit prompt (user declined or accepted the alternative). */
+    fun dismissSuggestion() {
+        _uiState.value = _uiState.value.copy(connectionSuggestion = null)
+    }
+
+    /**
      * Flag the connect flow as in progress as soon as the user taps Connect, before the
      * VPN consent dialog and the create-session request. This drives the spinner and keeps
      * the button from doing anything on repeat taps. Cleared by [connect] or [cancelConnecting].
@@ -111,6 +142,15 @@ class HomeViewModel @Inject constructor(
                 ).getOrThrow()
 
                 tunnelManager.connect(response.vpnSession, server.displayName)
+            } catch (e: ExitUnreachableException) {
+                // The exit handshaked but is throttled from this network. Offer a
+                // different location instead of a bare error the user can't act on.
+                _uiState.value = _uiState.value.copy(
+                    connectionSuggestion = ConnectionSuggestion(
+                        failedServerName = e.serverName,
+                        alternative = suggestAlternative(server)
+                    )
+                )
             } catch (e: SubscriptionRequiredException) {
                 // No active subscription: send the user to the paywall instead of a
                 // dead-end error. The reactive counterpart to the proactive /me check.

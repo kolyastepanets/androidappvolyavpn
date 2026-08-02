@@ -35,6 +35,11 @@
     <string name="logout_confirm_title">Log out?</string>
     <string name="logout_confirm_message">You\'ll need to log in again to use the VPN.</string>
     <string name="cancel">Cancel</string>
+    <string name="not_now">Not now</string>
+    <string name="exit_unreachable_title">Can\'t reach this location</string>
+    <string name="exit_unreachable_message_alt">%1$s isn\'t carrying traffic from your network right now. Connect to %2$s instead?</string>
+    <string name="exit_unreachable_message">%1$s isn\'t carrying traffic from your network right now. Try a different location.</string>
+    <string name="exit_unreachable_switch">Switch to %1$s</string>
     <string name="vpn_notification_title">VolyaVPN</string>
     <string name="vpn_notification_connected">Connected to %s</string>
     <string name="vpn_channel_name">VPN Status</string>

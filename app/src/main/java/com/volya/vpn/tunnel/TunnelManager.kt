@@ -36,11 +36,23 @@ class HandshakeTimeoutException : Exception(
     "Couldn't reach the VPN server. Your network may be blocking the connection."
 )
 
+/**
+ * The tunnel handshaked but couldn't carry data at a usable rate — the exit is being
+ * throttled from this network (typical of destination-IP throttling of foreign exits,
+ * e.g. TSPU in occupied territory). Distinct from [HandshakeTimeoutException] so the
+ * UI can suggest a different location instead of reporting a generic failure.
+ * [serverName] is the exit that failed the probe.
+ */
+class ExitUnreachableException(val serverName: String) : Exception(
+    "This location isn't carrying traffic from your network right now."
+)
+
 @Singleton
 class TunnelManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val wgKeyStore: WgKeyStore,
-    private val wstunnel: WstunnelClient
+    private val wstunnel: WstunnelClient,
+    private val healthProbe: TunnelHealthProbe
 ) {
     private val backend: Backend by lazy { GoBackend(context) }
     private var tunnel: VolyaTunnel? = null
@@ -98,6 +110,17 @@ class TunnelManager @Inject constructor(
             // endpoint, or DPI dropping WireGuard) surfaces as a failure instead of a
             // fake "Connected" with no internet.
             awaitHandshake(newTunnel)
+
+            // A handshake only proves the server answered — not that the tunnel can
+            // move data. Some networks (e.g. TSPU throttling foreign exits by
+            // destination IP) let the handshake through, then choke the tunnel to a
+            // few KB/s. Probe real throughput before claiming CONNECTED, so a throttled
+            // exit surfaces as ExitUnreachableException (→ "try another location")
+            // instead of a "Connected" tunnel that loads nothing. The probe runs while
+            // the tunnel is UP, so its request routes through the tunnel being tested.
+            if (!healthProbe.isExitUsable()) {
+                throw ExitUnreachableException(serverName)
+            }
 
             tunnel = newTunnel
             _connectedServer.value = serverName

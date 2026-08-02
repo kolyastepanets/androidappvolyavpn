@@ -276,6 +276,58 @@ fun HomeScreen(
             }
         )
     }
+
+    // Throttled-exit prompt: the picked location handshaked but couldn't carry traffic
+    // from this network. Offer a one-tap switch to a working location (reusing the same
+    // consent → connect path as the main Connect button).
+    uiState.connectionSuggestion?.let { suggestion ->
+        val alternative = suggestion.alternative
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissSuggestion() },
+            title = { Text(stringResource(R.string.exit_unreachable_title)) },
+            text = {
+                Text(
+                    if (alternative != null) {
+                        stringResource(
+                            R.string.exit_unreachable_message_alt,
+                            suggestion.failedServerName,
+                            alternative.displayName
+                        )
+                    } else {
+                        stringResource(
+                            R.string.exit_unreachable_message,
+                            suggestion.failedServerName
+                        )
+                    }
+                )
+            },
+            confirmButton = {
+                if (alternative != null) {
+                    TextButton(onClick = {
+                        viewModel.dismissSuggestion()
+                        viewModel.selectServer(alternative)
+                        viewModel.startConnecting()
+                        // Consent was granted when the first tunnel came up this session,
+                        // so prepare() returns null and we connect straight away; the
+                        // null-guard keeps this correct if that ever isn't the case.
+                        val consentIntent = VpnService.prepare(context)
+                        if (consentIntent != null) {
+                            vpnPermissionLauncher.launch(consentIntent)
+                        } else {
+                            viewModel.connect()
+                        }
+                    }) {
+                        Text(stringResource(R.string.exit_unreachable_switch, alternative.name))
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissSuggestion() }) {
+                    Text(stringResource(R.string.not_now))
+                }
+            }
+        )
+    }
 }
 
 @Composable
