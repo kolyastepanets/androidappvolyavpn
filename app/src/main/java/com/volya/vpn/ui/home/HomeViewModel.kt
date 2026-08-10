@@ -3,11 +3,13 @@ package com.volya.vpn.ui.home
 import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.volya.vpn.data.api.SessionManager
 import com.volya.vpn.data.api.dto.ServerDto
 import com.volya.vpn.data.repository.AccountRepository
 import com.volya.vpn.data.repository.AuthRepository
 import com.volya.vpn.data.repository.ServerRepository
 import com.volya.vpn.data.repository.SubscriptionRequiredException
+import com.volya.vpn.data.repository.UnauthorizedException
 import com.volya.vpn.data.repository.VpnRepository
 import com.volya.vpn.tunnel.ExitUnreachableException
 import com.volya.vpn.tunnel.TunnelManager
@@ -50,6 +52,7 @@ class HomeViewModel @Inject constructor(
     private val vpnRepository: VpnRepository,
     private val authRepository: AuthRepository,
     private val accountRepository: AccountRepository,
+    private val sessionManager: SessionManager,
     val tunnelManager: TunnelManager
 ) : ViewModel() {
 
@@ -125,6 +128,14 @@ class HomeViewModel @Inject constructor(
     }
 
     fun connect() {
+        // Guard against a locally-cleared session (e.g. the token was wiped after a
+        // prior 401): bounce straight to login rather than attempting a doomed request.
+        // No network hits here, so the interceptor won't fire — signal expiry directly.
+        if (!authRepository.isLoggedIn()) {
+            _uiState.value = _uiState.value.copy(isConnecting = false)
+            sessionManager.notifySessionExpired()
+            return
+        }
         val server = _uiState.value.selectedServer ?: run {
             _uiState.value = _uiState.value.copy(isConnecting = false)
             return
@@ -155,6 +166,10 @@ class HomeViewModel @Inject constructor(
                 // No active subscription: send the user to the paywall instead of a
                 // dead-end error. The reactive counterpart to the proactive /me check.
                 _uiState.value = _uiState.value.copy(isSubscribed = false, navigateToPaywall = true)
+            } catch (e: UnauthorizedException) {
+                // The token was rejected (expired/invalid). The AuthInterceptor has
+                // already cleared the session and signalled the router to go to login,
+                // so just swallow the error here — no dead-end snackbar.
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     error = e.message ?: "Connection failed: ${e.javaClass.simpleName}"

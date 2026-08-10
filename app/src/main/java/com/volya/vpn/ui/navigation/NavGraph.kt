@@ -1,6 +1,7 @@
 package com.volya.vpn.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -28,6 +29,19 @@ object Routes {
 fun NavGraph() {
     val navController = rememberNavController()
     val authViewModel: AuthViewModel = hiltViewModel()
+
+    // A 401 on any authenticated call (surfaced by AuthInterceptor via SessionManager)
+    // means the session is dead: reset shared auth state and route to login from
+    // whatever screen is showing, clearing the back stack so there's no way back in.
+    LaunchedEffect(Unit) {
+        authViewModel.sessionExpired.collect {
+            authViewModel.onLoggedOut()
+            navController.navigate(Routes.LOGIN) {
+                popUpTo(navController.graph.id) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+    }
 
     val startDestination = if (authViewModel.uiState.value.isAuthenticated) {
         Routes.HOME

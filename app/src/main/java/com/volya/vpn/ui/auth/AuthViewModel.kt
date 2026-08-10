@@ -2,9 +2,11 @@ package com.volya.vpn.ui.auth
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.volya.vpn.data.api.SessionManager
 import com.volya.vpn.data.repository.AuthRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -17,11 +19,18 @@ data class AuthUiState(
 
 @HiltViewModel
 class AuthViewModel @Inject constructor(
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    sessionManager: SessionManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState
+
+    /**
+     * Fires when a request anywhere in the app comes back 401 (session expired). The
+     * root navigator observes this to route to login from whichever screen is showing.
+     */
+    val sessionExpired: SharedFlow<Unit> = sessionManager.sessionExpired
 
     init {
         if (authRepository.isLoggedIn()) {

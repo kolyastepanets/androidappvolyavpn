@@ -20,6 +20,13 @@ class VpnRepository(private val api: VolyaApi) {
             )
             Result.success(response)
         } catch (e: HttpException) {
+            // 401 means the JWT is missing/expired/invalid — the local token can still be
+            // present, so surface a typed failure the UI can use to bounce back to login.
+            if (e.code() == HttpURLConnection.HTTP_UNAUTHORIZED) {
+                return Result.failure(
+                    UnauthorizedException(serverError(e) ?: "Session expired")
+                )
+            }
             // 402 means "no active subscription" — surface a typed failure so the UI
             // can route into the paywall rather than showing it as a plain error.
             if (e.code() == HttpURLConnection.HTTP_PAYMENT_REQUIRED) {

@@ -5,6 +5,7 @@ import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import com.volya.vpn.BuildConfig
 import com.volya.vpn.data.api.AuthInterceptor
+import com.volya.vpn.data.api.SessionManager
 import com.volya.vpn.data.api.VolyaApi
 import com.volya.vpn.data.local.TokenStore
 import com.volya.vpn.data.local.WgKeyStore
@@ -45,9 +46,12 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideOkHttpClient(tokenStore: TokenStore): OkHttpClient {
+    fun provideOkHttpClient(
+        tokenStore: TokenStore,
+        sessionManager: SessionManager
+    ): OkHttpClient {
         return OkHttpClient.Builder()
-            .addInterceptor(AuthInterceptor(tokenStore))
+            .addInterceptor(AuthInterceptor(tokenStore, sessionManager))
             .addInterceptor(
                 HttpLoggingInterceptor().apply {
                     level = if (BuildConfig.DEBUG) {
