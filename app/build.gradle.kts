@@ -9,14 +9,17 @@ plugins {
 
 android {
     namespace = "com.volya.vpn"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.volya.vpn"
+        // Differs from `namespace` on purpose: com.volya.vpn is taken on Google Play,
+        // so the published package is com.volyavpn.app. The namespace only names the
+        // R/BuildConfig classes and stays put to avoid moving every source file.
+        applicationId = "com.volyavpn.app"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 8
-        versionName = "1.0.7"
+        targetSdk = 36
+        versionCode = 10
+        versionName = "1.0.9"
 
         // Web (server) OAuth client ID used to request a Google ID token for the
         // backend. Set GOOGLE_SERVER_CLIENT_ID in gradle.properties (or ~/.gradle/

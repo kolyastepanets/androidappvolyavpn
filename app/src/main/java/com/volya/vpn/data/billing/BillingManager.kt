@@ -13,7 +13,6 @@ import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
-import com.android.billingclient.api.queryProductDetails
 import com.android.billingclient.api.queryPurchasesAsync
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -93,13 +92,20 @@ class BillingManager @Inject constructor(
             )
             .build()
 
-        val result = billingClient.queryProductDetails(params)
-        if (result.billingResult.responseCode != BillingClient.BillingResponseCode.OK) {
-            Log.w(TAG, "queryProductDetails failed: ${result.billingResult.debugMessage}")
+        // Billing 8 hands back a QueryProductDetailsResult (found + unfetched products)
+        // instead of a bare list, so call the async API directly rather than relying on
+        // the ktx wrapper's result shape.
+        val (billingResult, products) = suspendCancellableCoroutine { cont ->
+            billingClient.queryProductDetailsAsync(params) { billingResult, queryResult ->
+                if (cont.isActive) cont.resume(billingResult to queryResult.productDetailsList)
+            }
+        }
+        if (billingResult.responseCode != BillingClient.BillingResponseCode.OK) {
+            Log.w(TAG, "queryProductDetails failed: ${billingResult.debugMessage}")
             return emptyList()
         }
 
-        val product = result.productDetailsList?.firstOrNull() ?: run {
+        val product = products.firstOrNull() ?: run {
             Log.w(TAG, "queryPlans: no product returned for id='$productId' (id mismatch, plan not Active, or build not recognized by Play)")
             return emptyList()
         }
