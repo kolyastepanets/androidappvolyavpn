@@ -47,6 +47,7 @@ class PaywallViewModel @Inject constructor(
 
     init {
         observePurchases()
+        observePurchaseErrors()
         loadPlans()
         restore()
     }
@@ -96,6 +97,16 @@ class PaywallViewModel @Inject constructor(
         }
     }
 
+    // Play refusing or failing the purchase (anything but the user backing out) would
+    // otherwise leave the Subscribe tap looking dead — show the reason instead.
+    private fun observePurchaseErrors() {
+        viewModelScope.launch {
+            billingRepository.purchaseErrors.collect { message ->
+                _uiState.value = _uiState.value.copy(error = message)
+            }
+        }
+    }
+
     private fun restore() {
         viewModelScope.launch {
             billingRepository.restorePurchases().onSuccess { entitled ->
@@ -105,7 +116,11 @@ class PaywallViewModel @Inject constructor(
     }
 
     fun purchase(activity: Activity, plan: PlanUi) {
-        billingRepository.launchPurchase(activity, plan.option)
+        viewModelScope.launch {
+            billingRepository.launchPurchase(activity, plan.option)?.let { message ->
+                _uiState.value = _uiState.value.copy(error = message)
+            }
+        }
     }
 
     // Re-reads entitlement from the backend (GET /api/v1/me) so a user who just

@@ -50,6 +50,11 @@ class BillingManager @Inject constructor(
     /** New/updated purchases from the billing flow, to be verified with the backend. */
     val purchases: SharedFlow<Purchase> = _purchases
 
+    private val _purchaseErrors = MutableSharedFlow<String>(extraBufferCapacity = 4)
+
+    /** Billing-flow failures other than the user backing out, for the UI to surface. */
+    val purchaseErrors: SharedFlow<String> = _purchaseErrors
+
     private val billingClient = BillingClient.newBuilder(context)
         .setListener(this)
         .enablePendingPurchases(
@@ -74,11 +79,16 @@ class BillingManager @Inject constructor(
         }
     }
 
-    /** The base plans available under [productId], newest offer per base plan. */
+    /**
+     * The base plans available under [productId], newest offer per base plan. Throws
+     * with a readable reason instead of returning an empty list, so the paywall can say
+     * *why* there are no plans (there is no other way to see it without adb).
+     */
     suspend fun queryPlans(productId: String): List<PlanOption> {
         if (!ensureConnected()) {
-            Log.w(TAG, "queryPlans: billing not connected (app not installed from Play, outdated Play Store, or no Google account)")
-            return emptyList()
+            throw IllegalStateException(
+                "can't connect to Google Play billing (app not installed from Play, outdated Play Store, or no Google account)"
+            )
         }
 
         val params = QueryProductDetailsParams.newBuilder()
@@ -101,17 +111,15 @@ class BillingManager @Inject constructor(
             }
         }
         if (billingResult.responseCode != BillingClient.BillingResponseCode.OK) {
-            Log.w(TAG, "queryProductDetails failed: ${billingResult.debugMessage}")
-            return emptyList()
+            throw IllegalStateException(describe(billingResult))
         }
 
-        val product = products.firstOrNull() ?: run {
-            Log.w(TAG, "queryPlans: no product returned for id='$productId' (id mismatch, plan not Active, or build not recognized by Play)")
-            return emptyList()
-        }
+        val product = products.firstOrNull() ?: throw IllegalStateException(
+            "subscription '$productId' not found on Google Play (wrong ID, not active yet, or not available in your country)"
+        )
 
         // One entry per base plan; take its first pricing phase (the recurring price).
-        return product.subscriptionOfferDetails.orEmpty()
+        val plans = product.subscriptionOfferDetails.orEmpty()
             .mapNotNull { offer ->
                 val phase = offer.pricingPhases.pricingPhaseList.firstOrNull() ?: return@mapNotNull null
                 PlanOption(
@@ -124,10 +132,25 @@ class BillingManager @Inject constructor(
             }
             // Collapse multiple offers for the same base plan to one (first wins).
             .distinctBy { it.basePlanId }
+
+        if (plans.isEmpty()) {
+            throw IllegalStateException(
+                "subscription '$productId' has no active base plans available in your country"
+            )
+        }
+        return plans
     }
 
-    /** Launch the Play purchase UI for [plan]. Results arrive via [purchases]. */
-    fun launchPurchase(activity: Activity, plan: PlanOption) {
+    /**
+     * Launch the Play purchase UI for [plan]. Results arrive via [purchases]; returns an
+     * error message when Play refuses to open the sheet (otherwise the tap does nothing).
+     */
+    suspend fun launchPurchase(activity: Activity, plan: PlanOption): String? {
+        // The connection can drop while the paywall sits open; reconnect before launching.
+        if (!ensureConnected()) {
+            return "Google Play billing is unavailable. Make sure the Play Store is up to date and you're signed in."
+        }
+
         val params = BillingFlowParams.newBuilder()
             .setProductDetailsParamsList(
                 listOf(
@@ -139,7 +162,11 @@ class BillingManager @Inject constructor(
             )
             .build()
 
-        billingClient.launchBillingFlow(activity, params)
+        val result = billingClient.launchBillingFlow(activity, params)
+        if (result.responseCode == BillingClient.BillingResponseCode.OK) return null
+
+        Log.w(TAG, "launchBillingFlow failed: ${result.responseCode} ${result.debugMessage}")
+        return describe(result)
     }
 
     /** Purchases the account already owns — used to restore/re-verify on screen open. */
@@ -155,12 +182,21 @@ class BillingManager @Inject constructor(
     }
 
     override fun onPurchasesUpdated(result: BillingResult, purchases: List<Purchase>?) {
-        if (result.responseCode == BillingClient.BillingResponseCode.OK && purchases != null) {
-            purchases.forEach { _purchases.tryEmit(it) }
-        } else {
-            Log.d(TAG, "onPurchasesUpdated: ${result.responseCode} ${result.debugMessage}")
+        when {
+            result.responseCode == BillingClient.BillingResponseCode.OK && purchases != null ->
+                purchases.forEach { _purchases.tryEmit(it) }
+            result.responseCode == BillingClient.BillingResponseCode.USER_CANCELED ->
+                Log.d(TAG, "onPurchasesUpdated: user canceled")
+            else -> {
+                Log.w(TAG, "onPurchasesUpdated: ${result.responseCode} ${result.debugMessage}")
+                _purchaseErrors.tryEmit(describe(result))
+            }
         }
     }
+
+    private fun describe(result: BillingResult): String =
+        "Google Play error ${result.responseCode}" +
+            result.debugMessage.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()
 
     private companion object {
         const val TAG = "BillingManager"

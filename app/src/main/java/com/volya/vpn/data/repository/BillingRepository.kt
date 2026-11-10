@@ -21,8 +21,13 @@ class BillingRepository(
 
     val purchases = billingManager.purchases
 
-    /** Start the Play purchase UI; the resulting purchase arrives via [purchases]. */
-    fun launchPurchase(activity: Activity, plan: PlanOption) =
+    val purchaseErrors = billingManager.purchaseErrors
+
+    /**
+     * Start the Play purchase UI; the resulting purchase arrives via [purchases].
+     * Returns an error message if Play wouldn't open the sheet.
+     */
+    suspend fun launchPurchase(activity: Activity, plan: PlanOption): String? =
         billingManager.launchPurchase(activity, plan)
 
     suspend fun loadPlans(productId: String): Result<List<PlanOption>> =
