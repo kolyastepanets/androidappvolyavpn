@@ -11,7 +11,9 @@ import com.volya.vpn.data.repository.ServerRepository
 import com.volya.vpn.data.repository.SubscriptionRequiredException
 import com.volya.vpn.data.repository.UnauthorizedException
 import com.volya.vpn.data.repository.VpnRepository
+import com.volya.vpn.data.telemetry.ConnectReporter
 import com.volya.vpn.tunnel.ExitUnreachableException
+import com.volya.vpn.tunnel.TunnelConnectException
 import com.volya.vpn.tunnel.TunnelManager
 import com.volya.vpn.tunnel.VpnState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -53,6 +55,7 @@ class HomeViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val accountRepository: AccountRepository,
     private val sessionManager: SessionManager,
+    private val connectReporter: ConnectReporter,
     val tunnelManager: TunnelManager
 ) : ViewModel() {
 
@@ -152,7 +155,15 @@ class HomeViewModel @Inject constructor(
                     devicePublicKey = publicKey
                 ).getOrThrow()
 
-                tunnelManager.connect(response.vpnSession, server.displayName)
+                val session = response.vpnSession
+                val report = connectReporter.begin(session.peerId)
+                try {
+                    val stats = tunnelManager.connect(session, server.displayName)
+                    connectReporter.connected(report, stats)
+                } catch (e: TunnelConnectException) {
+                    connectReporter.failed(report, e)
+                    throw e.cause
+                }
             } catch (e: ExitUnreachableException) {
                 // The exit handshaked but is throttled from this network. Offer a
                 // different location instead of a bare error the user can't act on.

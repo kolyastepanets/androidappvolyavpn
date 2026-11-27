@@ -15,7 +15,8 @@ data class VpnSessionDto(
     @Json(name = "peer") val peer: PeerDto,
     // Present only for servers fronted by a TLS wrapper (wstunnel). Absent → connect
     // straight to the WG endpoint, so older backends and direct servers are unchanged.
-    @Json(name = "transport") val transport: TransportDto? = null
+    @Json(name = "transport") val transport: TransportDto? = null,
+    @Json(name = "fallback_transport") val fallbackTransport: TransportDto? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -55,7 +56,8 @@ data class TransportDto(
     @Json(name = "host") val host: String = "",
     @Json(name = "port") val port: Int = 443,
     @Json(name = "path") val path: String = "",
-    @Json(name = "local_port") val localPort: Int = 51820
+    @Json(name = "local_port") val localPort: Int = 51820,
+    @Json(name = "remote_port") val remotePort: Int = 443
 ) {
     val isWss: Boolean get() = type == "wss"
 }

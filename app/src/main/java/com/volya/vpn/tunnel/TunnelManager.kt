@@ -1,6 +1,7 @@
 package com.volya.vpn.tunnel
 
 import android.content.Context
+import com.volya.vpn.data.api.dto.TransportDto
 import com.volya.vpn.data.api.dto.VpnSessionDto
 import com.volya.vpn.data.local.WgKeyStore
 import org.amnezia.awg.backend.Backend
@@ -10,6 +11,7 @@ import org.amnezia.awg.config.Config
 import org.amnezia.awg.crypto.Key
 import org.amnezia.awg.crypto.KeyPair
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,8 +34,9 @@ enum class VpnState {
  * the network is dropping WireGuard traffic (DPI). Thrown instead of reporting a
  * fake "Connected" with no internet.
  */
-class HandshakeTimeoutException : Exception(
-    "Couldn't reach the VPN server. Your network may be blocking the connection."
+class HandshakeTimeoutException(cause: Throwable? = null) : Exception(
+    "Couldn't reach the VPN server. Your network may be blocking the connection.",
+    cause
 )
 
 /**
@@ -46,6 +49,11 @@ class HandshakeTimeoutException : Exception(
 class ExitUnreachableException(val serverName: String) : Exception(
     "This location isn't carrying traffic from your network right now."
 )
+
+class TunnelConnectException(
+    val stats: ConnectStats,
+    override val cause: Exception
+) : Exception(cause.message, cause)
 
 @Singleton
 class TunnelManager @Inject constructor(
@@ -81,35 +89,28 @@ class TunnelManager @Inject constructor(
         return getOrCreateKeyPair().publicKey.toBase64()
     }
 
-    suspend fun connect(session: VpnSessionDto, serverName: String) {
+    suspend fun connect(session: VpnSessionDto, serverName: String): ConnectStats {
         _state.value = VpnState.CONNECTING
 
         // Constructed up front so the catch block can tear it down; its constructor
         // can't throw. Config parsing can, so it stays inside the try.
         val newTunnel = VolyaTunnel("volya")
+        val routes = planConnectRoutes(session)
+        var route = routes.first()
+        var attempts = 0
 
         try {
             val privateKey = getOrCreateKeyPair().privateKey
-            val config = buildConfig(privateKey, session)
 
-            // For a wss server the awg Endpoint is 127.0.0.1:<localPort>, so the local
-            // wstunnel client must be listening BEFORE the tunnel comes up or the first
-            // handshake packets hit a closed port. Blocks until its listener is ready.
-            session.transport?.takeIf { it.isWss }?.let { transport ->
-                withContext(Dispatchers.IO) { wstunnel.start(transport) }
+            var timeout: HandshakeTimeoutException? = null
+            for ((index, next) in routes.withIndex()) {
+                if (index > 0) tearDownBeforeRetry(newTunnel)
+                route = next
+                attempts = index + 1
+                timeout = attemptHandshake(newTunnel, privateKey, session, next)
+                if (timeout == null) break
             }
-
-            // setState resolves the endpoint hostname and blocks — must run off the main thread.
-            withContext(Dispatchers.IO) {
-                backend.setState(newTunnel, Tunnel.State.UP, config)
-            }
-
-            // Bringing the local TUN interface UP always "succeeds" — it says nothing
-            // about whether we can actually reach the server. Wait for a real handshake
-            // before claiming CONNECTED, so a blackholed tunnel (server down, wrong
-            // endpoint, or DPI dropping WireGuard) surfaces as a failure instead of a
-            // fake "Connected" with no internet.
-            awaitHandshake(newTunnel)
+            timeout?.let { throw it }
 
             // A handshake only proves the server answered — not that the tunnel can
             // move data. Some networks (e.g. TSPU throttling foreign exits by
@@ -117,7 +118,8 @@ class TunnelManager @Inject constructor(
             // few KB/s. Probe real throughput before claiming CONNECTED, so a throttled
             // exit surfaces as ExitUnreachableException (→ "try another location")
             // instead of a "Connected" tunnel that loads nothing. The probe runs while
-            // the tunnel is UP, so its request routes through the tunnel being tested.
+            // the tunnel is UP, so on a direct route its request goes through the tunnel
+            // being tested; on a wss route this app is excluded from the tunnel, so it doesn't.
             if (!healthProbe.isExitUsable()) {
                 throw ExitUnreachableException(serverName)
             }
@@ -125,6 +127,7 @@ class TunnelManager @Inject constructor(
             tunnel = newTunnel
             _connectedServer.value = serverName
             _state.value = VpnState.CONNECTED
+            return ConnectStats(route.transportName, attempts)
         } catch (e: Exception) {
             // Tear the half-open tunnel back down so we don't leave a dead interface up,
             // and kill the wstunnel process so it doesn't linger after a failed connect.
@@ -135,8 +138,54 @@ class TunnelManager @Inject constructor(
             tunnel = null
             _connectedServer.value = null
             _state.value = VpnState.DISCONNECTED
+            if (e is CancellationException) throw e
+            throw TunnelConnectException(ConnectStats(route.transportName, attempts), e)
+        }
+    }
+
+    private suspend fun attemptHandshake(
+        tunnel: Tunnel,
+        privateKey: Key,
+        session: VpnSessionDto,
+        route: ConnectRoute
+    ): HandshakeTimeoutException? {
+        val wss = (route as? ConnectRoute.Wss)?.transport
+        return try {
+            val config = buildConfig(privateKey, session, wss)
+
+            // For a wss route the awg Endpoint is 127.0.0.1:<localPort>, so the local
+            // wstunnel client must be listening BEFORE the tunnel comes up or the first
+            // handshake packets hit a closed port. Blocks until its listener is ready.
+            wss?.let { withContext(Dispatchers.IO) { wstunnel.start(it) } }
+
+            // setState resolves the endpoint hostname and blocks — must run off the main thread.
+            withContext(Dispatchers.IO) {
+                backend.setState(tunnel, Tunnel.State.UP, config)
+            }
+
+            // Bringing the local TUN interface UP always "succeeds" — it says nothing
+            // about whether we can actually reach the server. Wait for a real handshake
+            // before claiming CONNECTED, so a blackholed tunnel (server down, wrong
+            // endpoint, or DPI dropping WireGuard) surfaces as a failure instead of a
+            // fake "Connected" with no internet.
+            awaitHandshake(tunnel)
+            null
+        } catch (e: HandshakeTimeoutException) {
+            e
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (route is ConnectRoute.Wss && route.isFallback) throw HandshakeTimeoutException(e)
             throw e
         }
+    }
+
+    private suspend fun tearDownBeforeRetry(tunnel: Tunnel) {
+        withContext(Dispatchers.IO) {
+            backend.setState(tunnel, Tunnel.State.DOWN, null)
+            wstunnel.stop()
+        }
+        delay(RETRY_TEARDOWN_DELAY_MS)
     }
 
     /**
@@ -185,10 +234,9 @@ class TunnelManager @Inject constructor(
      * AmneziaWG's stable public contract — and are only emitted for obfuscated servers,
      * keeping plain-WireGuard configs byte-identical.
      */
-    private fun buildConfig(privateKey: Key, session: VpnSessionDto): Config {
+    private fun buildConfig(privateKey: Key, session: VpnSessionDto, wss: TransportDto?): Config {
         val iface = session.iface
         val peer = session.peer
-        val wss = session.transport?.takeIf { it.isWss }
 
         val text = buildString {
             appendLine("[Interface]")
@@ -238,5 +286,6 @@ class TunnelManager @Inject constructor(
         // before declaring the server unreachable.
         private const val HANDSHAKE_TIMEOUT_MS = 12_000L
         private const val HANDSHAKE_POLL_INTERVAL_MS = 500L
+        private const val RETRY_TEARDOWN_DELAY_MS = 1_500L
     }
 }

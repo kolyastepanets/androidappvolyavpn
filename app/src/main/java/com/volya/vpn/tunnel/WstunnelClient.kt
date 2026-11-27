@@ -53,12 +53,12 @@ class WstunnelClient @Inject constructor(
         }
 
         // udp://<local>:<remote>  — remote is the awg port as seen from the SERVER side,
-        // which wstunnel is --restrict-to'd to (127.0.0.1:443). timeout_sec=0 keeps the
-        // UDP association open (WireGuard is long-lived, not request/response).
+        // which wstunnel is --restrict-to'd to (127.0.0.1:<remotePort>). timeout_sec=0 keeps
+        // the UDP association open (WireGuard is long-lived, not request/response).
         val command = listOf(
             binary.absolutePath,
             "client",
-            "-L", "udp://${transport.localPort}:127.0.0.1:443?timeout_sec=0",
+            "-L", "udp://${transport.localPort}:127.0.0.1:${transport.remotePort}?timeout_sec=0",
             "--http-upgrade-path-prefix", transport.path,
             "wss://${transport.host}:${transport.port}"
         )
