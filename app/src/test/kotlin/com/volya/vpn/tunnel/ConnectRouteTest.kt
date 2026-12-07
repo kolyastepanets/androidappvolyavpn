@@ -11,7 +11,11 @@ class ConnectRouteTest {
 
     private val wss = TransportDto(type = "wss", host = "front.example", path = "secret", remotePort = 51820)
 
-    private fun session(transport: TransportDto? = null, fallback: TransportDto? = null) = VpnSessionDto(
+    private fun session(
+        transport: TransportDto? = null,
+        fallback: TransportDto? = null,
+        fallbackFirst: Boolean = false
+    ) = VpnSessionDto(
         peerId = 1,
         iface = InterfaceDto(address = "10.8.0.2/32", dns = "1.1.1.1", mtu = 1200),
         peer = PeerDto(
@@ -21,7 +25,8 @@ class ConnectRouteTest {
             persistentKeepalive = 25
         ),
         transport = transport,
-        fallbackTransport = fallback
+        fallbackTransport = fallback,
+        fallbackFirst = fallbackFirst
     )
 
     @Test
@@ -30,11 +35,24 @@ class ConnectRouteTest {
     }
 
     @Test
-    fun `auto server gets two direct attempts then one wss fallback`() {
+    fun `auto server gets one direct attempt then one wss fallback`() {
         assertEquals(
-            listOf(ConnectRoute.Direct, ConnectRoute.Direct, ConnectRoute.Wss(wss, isFallback = true)),
+            listOf(ConnectRoute.Direct, ConnectRoute.Wss(wss, isFallback = true)),
             planConnectRoutes(session(fallback = wss))
         )
+    }
+
+    @Test
+    fun `auto server on a network that needed the fallback tries wss first, then direct`() {
+        assertEquals(
+            listOf(ConnectRoute.Wss(wss, isFallback = true), ConnectRoute.Direct),
+            planConnectRoutes(session(fallback = wss, fallbackFirst = true))
+        )
+    }
+
+    @Test
+    fun `fallback_first without a wss fallback is ignored`() {
+        assertEquals(List(3) { ConnectRoute.Direct }, planConnectRoutes(session(fallbackFirst = true)))
     }
 
     @Test

@@ -4,6 +4,8 @@ import android.content.Context
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import com.volya.vpn.BuildConfig
+import com.volya.vpn.data.api.ApiFailoverInterceptor
+import com.volya.vpn.data.api.ApiHosts
 import com.volya.vpn.data.api.AuthInterceptor
 import com.volya.vpn.data.api.SessionManager
 import com.volya.vpn.data.api.VolyaApi
@@ -46,11 +48,19 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideApiHosts(): ApiHosts {
+        return ApiHosts(BuildConfig.API_BASE_URLS.toList())
+    }
+
+    @Provides
+    @Singleton
     fun provideOkHttpClient(
         tokenStore: TokenStore,
-        sessionManager: SessionManager
+        sessionManager: SessionManager,
+        apiHosts: ApiHosts
     ): OkHttpClient {
         return OkHttpClient.Builder()
+            .addInterceptor(ApiFailoverInterceptor(apiHosts))
             .addInterceptor(AuthInterceptor(tokenStore, sessionManager))
             .addInterceptor(
                 HttpLoggingInterceptor().apply {
@@ -66,9 +76,9 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideRetrofit(client: OkHttpClient, moshi: Moshi): Retrofit {
+    fun provideRetrofit(client: OkHttpClient, moshi: Moshi, apiHosts: ApiHosts): Retrofit {
         return Retrofit.Builder()
-            .baseUrl(BuildConfig.API_BASE_URL)
+            .baseUrl(apiHosts.all.first())
             .client(client)
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()

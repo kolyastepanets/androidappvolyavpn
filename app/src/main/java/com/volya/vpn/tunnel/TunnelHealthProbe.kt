@@ -1,6 +1,6 @@
 package com.volya.vpn.tunnel
 
-import com.volya.vpn.BuildConfig
+import com.volya.vpn.data.api.ApiHosts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -21,14 +21,13 @@ import javax.inject.Singleton
  * throttled exit can't deliver [minBytes] within the client's call timeout and fails.
  */
 @Singleton
-class TunnelHealthProbe @Inject constructor() {
+class TunnelHealthProbe @Inject constructor(private val apiHosts: ApiHosts) {
 
-    // Test seams: overridable so a unit test can point the probe at a local server
-    // and use tiny thresholds/timeouts. Production keeps the defaults below.
+    // Test seams: overridable so a unit test can use tiny thresholds/timeouts.
+    // Production keeps the defaults below.
     // Dedicated client with a hard call deadline — not the shared app client — so
     // there's no auth header or body logging on the download and a throttled tunnel
     // trips the timeout quickly instead of hanging the connect flow.
-    internal var baseUrl: String = BuildConfig.API_BASE_URL
     internal var minBytes: Long = DEFAULT_MIN_BYTES
     internal var client: OkHttpClient = buildClient(DEFAULT_TIMEOUT_MS)
 
@@ -39,7 +38,7 @@ class TunnelHealthProbe @Inject constructor() {
      * doesn't work here. Never throws.
      */
     suspend fun isExitUsable(): Boolean = withContext(Dispatchers.IO) {
-        val url = baseUrl.trimEnd('/') + PROBE_PATH
+        val url = apiHosts.current().resolve(PROBE_PATH)!!
         val request = Request.Builder()
             .url(url)
             .header("Cache-Control", "no-store")

@@ -58,10 +58,14 @@ android {
     buildTypes {
         debug {
             isDebuggable = true
-            buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:4000\"")
+            buildConfigField("String[]", "API_BASE_URLS", "{\"http://10.0.2.2:4000\"}")
         }
         release {
-            buildConfigField("String", "API_BASE_URL", "\"https://volyavpn.com\"")
+            buildConfigField(
+                "String[]",
+                "API_BASE_URLS",
+                "{\"https://feed.littleplanespotter.com\", \"https://volyavpn.com\"}"
+            )
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

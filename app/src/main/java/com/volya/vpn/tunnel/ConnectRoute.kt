@@ -22,12 +22,11 @@ internal fun planConnectRoutes(session: VpnSessionDto): List<ConnectRoute> {
         return List(FORCED_WSS_ATTEMPTS) { ConnectRoute.Wss(forced, isFallback = false) }
     }
     session.fallbackTransport?.takeIf { it.isWss }?.let { fallback ->
-        return List<ConnectRoute>(DIRECT_ATTEMPTS_BEFORE_FALLBACK) { ConnectRoute.Direct } +
-            ConnectRoute.Wss(fallback, isFallback = true)
+        val wss = ConnectRoute.Wss(fallback, isFallback = true)
+        return if (session.fallbackFirst) listOf(wss, ConnectRoute.Direct) else listOf(ConnectRoute.Direct, wss)
     }
     return List(DIRECT_ATTEMPTS) { ConnectRoute.Direct }
 }
 
 private const val FORCED_WSS_ATTEMPTS = 2
-private const val DIRECT_ATTEMPTS_BEFORE_FALLBACK = 2
 private const val DIRECT_ATTEMPTS = 3

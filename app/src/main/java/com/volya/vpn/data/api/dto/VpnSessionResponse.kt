@@ -16,7 +16,8 @@ data class VpnSessionDto(
     // Present only for servers fronted by a TLS wrapper (wstunnel). Absent → connect
     // straight to the WG endpoint, so older backends and direct servers are unchanged.
     @Json(name = "transport") val transport: TransportDto? = null,
-    @Json(name = "fallback_transport") val fallbackTransport: TransportDto? = null
+    @Json(name = "fallback_transport") val fallbackTransport: TransportDto? = null,
+    @Json(name = "fallback_first") val fallbackFirst: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)

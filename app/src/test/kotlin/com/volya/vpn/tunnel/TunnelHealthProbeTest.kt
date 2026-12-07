@@ -1,5 +1,6 @@
 package com.volya.vpn.tunnel
 
+import com.volya.vpn.data.api.ApiHosts
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -26,8 +27,7 @@ class TunnelHealthProbeTest {
     fun setup() {
         server = MockWebServer()
         server.start()
-        probe = TunnelHealthProbe().apply {
-            baseUrl = server.url("/").toString()
+        probe = TunnelHealthProbe(ApiHosts(listOf(server.url("/").toString()))).apply {
             // Tiny threshold + short deadline so the throttled case trips in ~1s
             // instead of the production 10s, keeping the test fast.
             minBytes = MIN_BYTES

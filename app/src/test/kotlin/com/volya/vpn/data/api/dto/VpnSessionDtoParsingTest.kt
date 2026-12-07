@@ -29,6 +29,14 @@ class VpnSessionDtoParsingTest {
 
         assertNull(session.transport)
         assertNull(session.fallbackTransport)
+        assertFalse(session.fallbackFirst)
+    }
+
+    @Test
+    fun `fallback_first is parsed`() {
+        val session = sessionAdapter.fromJson(sessionJson(""", "fallback_first": true"""))!!.vpnSession
+
+        assertTrue(session.fallbackFirst)
     }
 
     @Test

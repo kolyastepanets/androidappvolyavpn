@@ -175,7 +175,7 @@ class TunnelManager @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (route is ConnectRoute.Wss && route.isFallback) throw HandshakeTimeoutException(e)
+            if (route is ConnectRoute.Wss && route.isFallback) return HandshakeTimeoutException(e)
             throw e
         }
     }
