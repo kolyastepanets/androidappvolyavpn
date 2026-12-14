@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">VolyaVPN</string>
+    <string name="app_name" translatable="false">VolyaVPN</string>
     <string name="login">Log in</string>
     <string name="signup">Sign up</string>
     <string name="email">Email</string>
@@ -20,6 +20,7 @@
     <string name="subscribe_cta">Subscribe to connect</string>
     <string name="go_premium">Go Premium — no limits</string>
     <string name="free_plan_usage">Free plan · %1$s of %2$s GB used this month</string>
+    <string name="free_usage">%1$s of %2$s GB used this month</string>
     <string name="profile">Profile</string>
     <string name="account">Account</string>
     <string name="back">Back</string>
@@ -43,8 +44,49 @@
     <string name="exit_unreachable_message_alt">%1$s isn\'t carrying traffic from your network right now. Connect to %2$s instead?</string>
     <string name="exit_unreachable_message">%1$s isn\'t carrying traffic from your network right now. Try a different location.</string>
     <string name="exit_unreachable_switch">Switch to %1$s</string>
-    <string name="vpn_notification_title">VolyaVPN</string>
+    <string name="vpn_notification_title" translatable="false">VolyaVPN</string>
     <string name="vpn_notification_connected">Connected to %s</string>
     <string name="vpn_channel_name">VPN Status</string>
     <string name="vpn_channel_description">Shows VPN connection status</string>
+    <string name="create_account">Create Account</string>
+    <string name="country_ukraine">Ukraine</string>
+    <string name="country_usa">USA</string>
+    <string name="paywall_title">Go Premium</string>
+    <string name="paywall_subtitle">Unlimited traffic on up to 5 devices, all locations.</string>
+    <string name="paywall_plans_unavailable">Plans are unavailable right now. Please try again later.</string>
+    <string name="paywall_verifying">Verifying purchase…</string>
+    <string name="paywall_web_question">Already subscribed on the web?</string>
+    <string name="paywall_checking">Checking…</string>
+    <string name="paywall_refresh">Refresh status</string>
+    <string name="paywall_subscribe">Subscribe</string>
+    <string name="paywall_purchase_pending">Purchase not active yet. Try again shortly.</string>
+    <string name="paywall_no_subscription_found">No active subscription found yet. If you just subscribed, give it a moment and try again.</string>
+    <string name="plan_monthly">Monthly</string>
+    <string name="plan_annual">Annual</string>
+    <string name="plan_best_value">Best value</string>
+    <string name="plan_two_year">2-Year</string>
+    <string name="plan_day_pass">1-Day Pass</string>
+    <string name="plan_trial">Trial</string>
+    <string name="error_network">Network error: %1$s</string>
+    <string name="error_invalid_credentials">Invalid email or password</string>
+    <string name="error_login_failed">Login failed (%1$d)</string>
+    <string name="error_signup_invalid">Invalid registration details</string>
+    <string name="error_signup_failed">Signup failed (%1$d)</string>
+    <string name="error_google_failed">Google sign in failed</string>
+    <string name="error_google_failed_code">Google sign in failed (%1$d)</string>
+    <string name="error_google_no_account">No Google account available on this device</string>
+    <string name="error_google_unexpected">Unexpected credential type</string>
+    <string name="error_load_account">Failed to load account: %1$s</string>
+    <string name="error_load_servers">Failed to load servers: %1$s</string>
+    <string name="error_load_plans">Failed to load plans: %1$s</string>
+    <string name="error_purchase_verification">Purchase verification failed: %1$s</string>
+    <string name="error_restore_purchases">Failed to restore purchases: %1$s</string>
+    <string name="error_create_session">Failed to create VPN session: %1$s</string>
+    <string name="error_session_expired">Session expired</string>
+    <string name="error_subscription_required">Subscription required</string>
+    <string name="error_connection_failed">Connection failed: %1$s</string>
+    <string name="error_disconnect_failed">Disconnect failed</string>
+    <string name="error_handshake_timeout">Couldn\'t reach the VPN server. Your network may be blocking the connection.</string>
+    <string name="error_billing_unavailable">Google Play billing is unavailable. Make sure the Play Store is up to date and you\'re signed in.</string>
+    <string name="error_play_billing">Google Play error %1$d</string>
 </resources>

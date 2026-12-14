@@ -1,5 +1,6 @@
 package com.volya.vpn.data.repository
 
+import android.content.Context
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import com.volya.vpn.data.api.VolyaApi
@@ -22,7 +23,7 @@ class AuthRepositoryTest {
         api = mockk()
         tokenStore = mockk()
         val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
-        repository = AuthRepository(api, tokenStore, moshi)
+        repository = AuthRepository(api, tokenStore, moshi, mockk<Context>(relaxed = true))
     }
 
     @Test

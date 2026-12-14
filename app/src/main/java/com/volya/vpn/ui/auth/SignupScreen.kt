@@ -76,7 +76,7 @@ fun SignupScreen(
             } catch (_: GoogleSignIn.Cancelled) {
                 viewModel.setLoading(false)
             } catch (e: Exception) {
-                viewModel.showError(e.message ?: "Google sign in failed")
+                viewModel.showError(e.message ?: context.getString(R.string.error_google_failed))
             }
         }
     }
@@ -112,7 +112,7 @@ fun SignupScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "Create Account",
+                text = stringResource(R.string.create_account),
                 style = MaterialTheme.typography.headlineLarge,
                 color = MaterialTheme.colorScheme.primary
             )

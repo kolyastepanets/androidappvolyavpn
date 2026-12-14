@@ -1,5 +1,6 @@
 package com.volya.vpn.di
 
+import android.content.Context
 import com.squareup.moshi.Moshi
 import com.volya.vpn.data.api.VolyaApi
 import com.volya.vpn.data.billing.BillingManager
@@ -12,6 +13,7 @@ import com.volya.vpn.data.repository.VpnRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
@@ -21,31 +23,40 @@ object RepositoryModule {
 
     @Provides
     @Singleton
-    fun provideAuthRepository(api: VolyaApi, tokenStore: TokenStore, moshi: Moshi): AuthRepository {
-        return AuthRepository(api, tokenStore, moshi)
+    fun provideAuthRepository(
+        api: VolyaApi,
+        tokenStore: TokenStore,
+        moshi: Moshi,
+        @ApplicationContext context: Context
+    ): AuthRepository {
+        return AuthRepository(api, tokenStore, moshi, context)
     }
 
     @Provides
     @Singleton
-    fun provideServerRepository(api: VolyaApi): ServerRepository {
-        return ServerRepository(api)
+    fun provideServerRepository(api: VolyaApi, @ApplicationContext context: Context): ServerRepository {
+        return ServerRepository(api, context)
     }
 
     @Provides
     @Singleton
-    fun provideVpnRepository(api: VolyaApi): VpnRepository {
-        return VpnRepository(api)
+    fun provideVpnRepository(api: VolyaApi, @ApplicationContext context: Context): VpnRepository {
+        return VpnRepository(api, context)
     }
 
     @Provides
     @Singleton
-    fun provideAccountRepository(api: VolyaApi): AccountRepository {
-        return AccountRepository(api)
+    fun provideAccountRepository(api: VolyaApi, @ApplicationContext context: Context): AccountRepository {
+        return AccountRepository(api, context)
     }
 
     @Provides
     @Singleton
-    fun provideBillingRepository(api: VolyaApi, billingManager: BillingManager): BillingRepository {
-        return BillingRepository(api, billingManager)
+    fun provideBillingRepository(
+        api: VolyaApi,
+        billingManager: BillingManager,
+        @ApplicationContext context: Context
+    ): BillingRepository {
+        return BillingRepository(api, billingManager, context)
     }
 }

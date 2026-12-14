@@ -1,8 +1,10 @@
 package com.volya.vpn.ui.home
 
+import android.content.Context
 import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.volya.vpn.R
 import com.volya.vpn.data.api.SessionManager
 import com.volya.vpn.data.api.dto.FreeUsageDto
 import com.volya.vpn.data.api.dto.ServerDto
@@ -14,10 +16,13 @@ import com.volya.vpn.data.repository.UnauthorizedException
 import com.volya.vpn.data.repository.VpnRepository
 import com.volya.vpn.data.telemetry.ConnectReporter
 import com.volya.vpn.tunnel.ExitUnreachableException
+import com.volya.vpn.tunnel.HandshakeTimeoutException
 import com.volya.vpn.tunnel.TunnelConnectException
 import com.volya.vpn.tunnel.TunnelManager
 import com.volya.vpn.tunnel.VpnState
+import com.volya.vpn.ui.components.label
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -41,12 +46,12 @@ data class HomeUiState(
 )
 
 /**
- * A throttled-exit prompt: [failedServerName] is the exit that couldn't carry traffic,
+ * A throttled-exit prompt: [failedServer] is the exit that couldn't carry traffic,
  * [alternative] is a location to offer instead (a Ukraine exit when available, since
  * foreign-destination throttling doesn't touch it), or null if none is available.
  */
 data class ConnectionSuggestion(
-    val failedServerName: String,
+    val failedServer: ServerDto,
     val alternative: ServerDto?
 )
 
@@ -58,7 +63,8 @@ class HomeViewModel @Inject constructor(
     private val accountRepository: AccountRepository,
     private val sessionManager: SessionManager,
     private val connectReporter: ConnectReporter,
-    val tunnelManager: TunnelManager
+    val tunnelManager: TunnelManager,
+    @ApplicationContext private val context: Context
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeUiState())
@@ -83,7 +89,7 @@ class HomeViewModel @Inject constructor(
                     _uiState.value = _uiState.value.copy(
                         servers = servers,
                         selectedServer = servers.find { it.id == selected?.id }
-                            ?: servers.find { it.displayName == tunnelManager.connectedServer.value }
+                            ?: servers.find { it.label(context) == tunnelManager.connectedServer.value }
                             ?: servers.firstOrNull(),
                         isLoadingServers = false
                     )
@@ -160,7 +166,7 @@ class HomeViewModel @Inject constructor(
                 val session = response.vpnSession
                 val report = connectReporter.begin(session.peerId)
                 try {
-                    val stats = tunnelManager.connect(session, server.displayName)
+                    val stats = tunnelManager.connect(session, server.label(context))
                     connectReporter.connected(report, stats)
                 } catch (e: TunnelConnectException) {
                     connectReporter.failed(report, e)
@@ -171,7 +177,7 @@ class HomeViewModel @Inject constructor(
                 // different location instead of a bare error the user can't act on.
                 _uiState.value = _uiState.value.copy(
                     connectionSuggestion = ConnectionSuggestion(
-                        failedServerName = e.serverName,
+                        failedServer = server,
                         alternative = suggestAlternative(server)
                     )
                 )
@@ -183,9 +189,13 @@ class HomeViewModel @Inject constructor(
                 // The token was rejected (expired/invalid). The AuthInterceptor has
                 // already cleared the session and signalled the router to go to login,
                 // so just swallow the error here — no dead-end snackbar.
+            } catch (e: HandshakeTimeoutException) {
+                _uiState.value = _uiState.value.copy(
+                    error = context.getString(R.string.error_handshake_timeout)
+                )
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
-                    error = e.message ?: "Connection failed: ${e.javaClass.simpleName}"
+                    error = e.message ?: context.getString(R.string.error_connection_failed, e.javaClass.simpleName)
                 )
             } finally {
                 _uiState.value = _uiState.value.copy(isConnecting = false)
@@ -221,7 +231,7 @@ class HomeViewModel @Inject constructor(
                 tunnelManager.disconnect()
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
-                    error = e.message ?: "Disconnect failed"
+                    error = e.message ?: context.getString(R.string.error_disconnect_failed)
                 )
             }
         }

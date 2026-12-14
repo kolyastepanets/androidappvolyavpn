@@ -15,7 +15,4 @@ data class ServerDto(
             "ukraine" -> "\uD83C\uDDFA\uD83C\uDDE6"
             else -> "\uD83C\uDF10"
         }
-
-    val displayName: String
-        get() = "$flagEmoji $name"
 }

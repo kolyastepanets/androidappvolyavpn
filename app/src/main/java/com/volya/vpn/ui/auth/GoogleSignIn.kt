@@ -11,6 +11,7 @@ import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.volya.vpn.R
 
 /**
  * Drives the "Sign in with Google" flow using Credential Manager and returns the
@@ -51,7 +52,7 @@ object GoogleSignIn {
             try {
                 requestToken(credentialManager, context, signInOption)
             } catch (e2: NoCredentialException) {
-                throw Unavailable("No Google account available on this device")
+                throw Unavailable(context.getString(R.string.error_google_no_account))
             }
         }
     }
@@ -73,7 +74,7 @@ object GoogleSignIn {
             ) {
                 return GoogleIdTokenCredential.createFrom(credential.data).idToken
             }
-            throw Unavailable("Unexpected credential type")
+            throw Unavailable(context.getString(R.string.error_google_unexpected))
         } catch (e: GetCredentialCancellationException) {
             // A genuine user dismiss lands here — but so does an immediate sheet dismiss
             // caused by a config error (unregistered SHA-1 / wrong package), which looks
@@ -89,7 +90,7 @@ object GoogleSignIn {
             // Surface Google's own type + message (e.g. a "...: 10:" DEVELOPER_ERROR for
             // a SHA-1/package mismatch) so config problems are diagnosable from the UI.
             Log.e(TAG, "Google sign-in failed: type=${e.type}", e)
-            throw Unavailable("[${e.type}] ${e.message ?: "Google sign in failed"}")
+            throw Unavailable("[${e.type}] ${e.message ?: context.getString(R.string.error_google_failed)}")
         }
     }
 }

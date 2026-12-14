@@ -71,6 +71,8 @@ import com.volya.vpn.R
 import com.volya.vpn.tunnel.VpnState
 import com.volya.vpn.ui.components.BrandWordmark
 import com.volya.vpn.ui.components.formatGigabytes
+import com.volya.vpn.ui.components.label
+import com.volya.vpn.ui.components.localizedName
 import com.volya.vpn.ui.theme.VolyaConnected
 import com.volya.vpn.ui.theme.VolyaDisconnected
 import com.volya.vpn.ui.theme.VolyaPrimary
@@ -304,13 +306,13 @@ fun HomeScreen(
                     if (alternative != null) {
                         stringResource(
                             R.string.exit_unreachable_message_alt,
-                            suggestion.failedServerName,
-                            alternative.displayName
+                            suggestion.failedServer.label(context),
+                            alternative.label(context)
                         )
                     } else {
                         stringResource(
                             R.string.exit_unreachable_message,
-                            suggestion.failedServerName
+                            suggestion.failedServer.label(context)
                         )
                     }
                 )
@@ -331,7 +333,7 @@ fun HomeScreen(
                             viewModel.connect()
                         }
                     }) {
-                        Text(stringResource(R.string.exit_unreachable_switch, alternative.name))
+                        Text(stringResource(R.string.exit_unreachable_switch, alternative.localizedName(context)))
                     }
                 }
             },
@@ -404,6 +406,7 @@ private fun ServerSelector(
     var expanded by remember { mutableStateOf(false) }
     var fieldWidthPx by remember { mutableStateOf(0) }
     val density = LocalDensity.current
+    val context = LocalContext.current
 
     Card(
         modifier = Modifier
@@ -447,7 +450,7 @@ private fun ServerSelector(
                     // Once a server is selected, show only its name — the "Select server"
                     // placeholder is shown only while nothing is chosen.
                     Text(
-                        text = selectedServer?.displayName
+                        text = selectedServer?.label(context)
                             ?: stringResource(R.string.select_server),
                         style = MaterialTheme.typography.titleMedium,
                         color = if (selectedServer == null) {
@@ -476,7 +479,7 @@ private fun ServerSelector(
             ) {
                 servers.forEach { server ->
                     DropdownMenuItem(
-                        text = { Text(server.displayName) },
+                        text = { Text(server.label(context)) },
                         onClick = {
                             onServerSelected(server)
                             expanded = false

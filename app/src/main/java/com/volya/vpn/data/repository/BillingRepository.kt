@@ -1,6 +1,8 @@
 package com.volya.vpn.data.repository
 
 import android.app.Activity
+import android.content.Context
+import com.volya.vpn.R
 import com.volya.vpn.data.api.VolyaApi
 import com.volya.vpn.data.api.dto.EntitlementResponse
 import com.volya.vpn.data.api.dto.PlayPurchaseRequest
@@ -16,7 +18,8 @@ import retrofit2.HttpException
  */
 class BillingRepository(
     private val api: VolyaApi,
-    private val billingManager: BillingManager
+    private val billingManager: BillingManager,
+    private val context: Context
 ) {
 
     val purchases = billingManager.purchases
@@ -34,7 +37,7 @@ class BillingRepository(
         try {
             Result.success(billingManager.queryPlans(productId))
         } catch (e: Exception) {
-            Result.failure(Exception("Failed to load plans: ${e.message}"))
+            Result.failure(Exception(context.getString(R.string.error_load_plans, e.message.orEmpty())))
         }
 
     /** Send a Play purchase token to the backend, which verifies + acknowledges it. */
@@ -42,9 +45,9 @@ class BillingRepository(
         try {
             Result.success(api.verifyPlayPurchase(PlayPurchaseRequest(purchaseToken)))
         } catch (e: HttpException) {
-            Result.failure(Exception(serverError(e) ?: "Purchase verification failed: ${e.message}"))
+            Result.failure(Exception(serverError(e) ?: context.getString(R.string.error_purchase_verification, e.message.orEmpty())))
         } catch (e: Exception) {
-            Result.failure(Exception("Purchase verification failed: ${e.message}"))
+            Result.failure(Exception(context.getString(R.string.error_purchase_verification, e.message.orEmpty())))
         }
 
     /** Re-verify purchases the account already owns (e.g. after reinstall). */
@@ -56,7 +59,7 @@ class BillingRepository(
             }
             Result.success(entitled)
         } catch (e: Exception) {
-            Result.failure(Exception("Failed to restore purchases: ${e.message}"))
+            Result.failure(Exception(context.getString(R.string.error_restore_purchases, e.message.orEmpty())))
         }
 
     private fun serverError(e: HttpException): String? =

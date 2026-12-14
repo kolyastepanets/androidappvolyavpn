@@ -75,7 +75,7 @@ fun LoginScreen(
             } catch (_: GoogleSignIn.Cancelled) {
                 viewModel.setLoading(false)
             } catch (e: Exception) {
-                viewModel.showError(e.message ?: "Google sign in failed")
+                viewModel.showError(e.message ?: context.getString(R.string.error_google_failed))
             }
         }
     }

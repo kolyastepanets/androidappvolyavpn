@@ -5,6 +5,7 @@ import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import com.volya.vpn.BuildConfig
 import com.volya.vpn.data.api.ApiFailoverInterceptor
+import com.volya.vpn.data.api.ApiHeadersInterceptor
 import com.volya.vpn.data.api.ApiHosts
 import com.volya.vpn.data.api.AuthInterceptor
 import com.volya.vpn.data.api.SessionManager
@@ -61,6 +62,7 @@ object AppModule {
     ): OkHttpClient {
         return OkHttpClient.Builder()
             .addInterceptor(ApiFailoverInterceptor(apiHosts))
+            .addInterceptor(ApiHeadersInterceptor())
             .addInterceptor(AuthInterceptor(tokenStore, sessionManager))
             .addInterceptor(
                 HttpLoggingInterceptor().apply {

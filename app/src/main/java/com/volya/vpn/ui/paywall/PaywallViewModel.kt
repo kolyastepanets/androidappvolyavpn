@@ -1,13 +1,16 @@
 package com.volya.vpn.ui.paywall
 
 import android.app.Activity
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.volya.vpn.BuildConfig
+import com.volya.vpn.R
 import com.volya.vpn.data.billing.PlanOption
 import com.volya.vpn.data.repository.AccountRepository
 import com.volya.vpn.data.repository.BillingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -32,7 +35,8 @@ data class PaywallUiState(
 @HiltViewModel
 class PaywallViewModel @Inject constructor(
     private val billingRepository: BillingRepository,
-    private val accountRepository: AccountRepository
+    private val accountRepository: AccountRepository,
+    @ApplicationContext private val context: Context
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PaywallUiState())
@@ -41,8 +45,8 @@ class PaywallViewModel @Inject constructor(
     // Display order + copy for each base plan (matches the backend PlanCatalog).
     private data class PlanMeta(val order: Int, val title: String, val badge: String?)
     private val planMeta = mapOf(
-        "monthly" to PlanMeta(0, "Monthly", null),
-        "yearly" to PlanMeta(1, "Annual", "Best value")
+        "monthly" to PlanMeta(0, context.getString(R.string.plan_monthly), null),
+        "yearly" to PlanMeta(1, context.getString(R.string.plan_annual), context.getString(R.string.plan_best_value))
     )
 
     init {
@@ -87,7 +91,7 @@ class PaywallViewModel @Inject constructor(
                         _uiState.value = _uiState.value.copy(
                             isVerifying = false,
                             purchased = entitlement.subscribed,
-                            error = if (entitlement.subscribed) null else "Purchase not active yet. Try again shortly."
+                            error = if (entitlement.subscribed) null else context.getString(R.string.paywall_purchase_pending)
                         )
                     }
                     .onFailure { e ->
@@ -134,7 +138,7 @@ class PaywallViewModel @Inject constructor(
                     _uiState.value = _uiState.value.copy(
                         isRefreshing = false,
                         purchased = entitlement.subscribed,
-                        error = if (entitlement.subscribed) null else "No active subscription found yet. If you just subscribed, give it a moment and try again."
+                        error = if (entitlement.subscribed) null else context.getString(R.string.paywall_no_subscription_found)
                     )
                 }
                 .onFailure { e ->

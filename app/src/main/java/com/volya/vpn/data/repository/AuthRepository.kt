@@ -1,6 +1,8 @@
 package com.volya.vpn.data.repository
 
+import android.content.Context
 import com.squareup.moshi.Moshi
+import com.volya.vpn.R
 import com.volya.vpn.data.api.VolyaApi
 import com.volya.vpn.data.api.dto.AuthResponse
 import com.volya.vpn.data.api.dto.ErrorResponse
@@ -15,7 +17,8 @@ import retrofit2.Response
 class AuthRepository(
     private val api: VolyaApi,
     private val tokenStore: TokenStore,
-    private val moshi: Moshi
+    private val moshi: Moshi,
+    private val context: Context
 ) {
 
     private val errorAdapter = moshi.adapter(ErrorResponse::class.java)
@@ -51,13 +54,13 @@ class AuthRepository(
                 Result.success(response.body()!!)
             } else {
                 val default = when (response.code()) {
-                    401 -> "Invalid email or password"
-                    else -> "Login failed (${response.code()})"
+                    401 -> context.getString(R.string.error_invalid_credentials)
+                    else -> context.getString(R.string.error_login_failed, response.code())
                 }
                 Result.failure(Exception(errorMessage(response, default)))
             }
         } catch (e: Exception) {
-            Result.failure(Exception("Network error: ${e.message}"))
+            Result.failure(Exception(context.getString(R.string.error_network, e.message.orEmpty())))
         }
     }
 
@@ -71,13 +74,13 @@ class AuthRepository(
                 Result.success(response.body()!!)
             } else {
                 val default = when (response.code()) {
-                    422 -> "Invalid registration details"
-                    else -> "Signup failed (${response.code()})"
+                    422 -> context.getString(R.string.error_signup_invalid)
+                    else -> context.getString(R.string.error_signup_failed, response.code())
                 }
                 Result.failure(Exception(errorMessage(response, default)))
             }
         } catch (e: Exception) {
-            Result.failure(Exception("Network error: ${e.message}"))
+            Result.failure(Exception(context.getString(R.string.error_network, e.message.orEmpty())))
         }
     }
 
@@ -89,13 +92,13 @@ class AuthRepository(
                 Result.success(response.body()!!)
             } else {
                 val default = when (response.code()) {
-                    401 -> "Google sign in failed"
-                    else -> "Google sign in failed (${response.code()})"
+                    401 -> context.getString(R.string.error_google_failed)
+                    else -> context.getString(R.string.error_google_failed_code, response.code())
                 }
                 Result.failure(Exception(errorMessage(response, default)))
             }
         } catch (e: Exception) {
-            Result.failure(Exception("Network error: ${e.message}"))
+            Result.failure(Exception(context.getString(R.string.error_network, e.message.orEmpty())))
         }
     }
 

@@ -41,9 +41,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.volya.vpn.R
 import com.volya.vpn.ui.components.BrandWordmark
 import com.volya.vpn.ui.theme.VolyaPrimary
 
@@ -78,7 +80,7 @@ fun PaywallScreen(
                 title = { BrandWordmark() },
                 navigationIcon = {
                     IconButton(onClick = onClose) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -96,13 +98,13 @@ fun PaywallScreen(
         ) {
             Spacer(Modifier.height(16.dp))
             Text(
-                text = "Go Premium",
+                text = stringResource(R.string.paywall_title),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "An active subscription is required to connect. Choose a plan to unlock unlimited access.",
+                text = stringResource(R.string.paywall_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
@@ -118,7 +120,7 @@ fun PaywallScreen(
 
                 uiState.plans.isEmpty() -> {
                     Text(
-                        text = "Plans are unavailable right now. Please try again later.",
+                        text = stringResource(R.string.paywall_plans_unavailable),
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center
                     )
@@ -141,7 +143,7 @@ fun PaywallScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
-                    Text("Verifying purchase…", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.paywall_verifying), style = MaterialTheme.typography.bodyMedium)
                 }
             }
 
@@ -149,7 +151,7 @@ fun PaywallScreen(
             // entitlement from GET /api/v1/me so they unlock without buying again.
             Spacer(Modifier.height(16.dp))
             Text(
-                text = "Already subscribed on the web?",
+                text = stringResource(R.string.paywall_web_question),
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center
             )
@@ -161,9 +163,9 @@ fun PaywallScreen(
                 if (uiState.isRefreshing) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
-                    Text("Checking…")
+                    Text(stringResource(R.string.paywall_checking))
                 } else {
-                    Text("Refresh status")
+                    Text(stringResource(R.string.paywall_refresh))
                 }
             }
         }
@@ -212,7 +214,7 @@ private fun PlanCard(
                 enabled = enabled,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Subscribe")
+                Text(stringResource(R.string.paywall_subscribe))
             }
         }
     }

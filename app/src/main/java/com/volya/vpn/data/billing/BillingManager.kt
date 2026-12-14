@@ -14,13 +14,14 @@ import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
 import com.android.billingclient.api.queryPurchasesAsync
+import com.volya.vpn.R
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.suspendCancellableCoroutine
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * One purchasable base plan of the subscription product, flattened for the UI. Keeps
@@ -42,7 +43,7 @@ data class PlanOption(
  */
 @Singleton
 class BillingManager @Inject constructor(
-    @ApplicationContext context: Context
+    @ApplicationContext private val context: Context
 ) : PurchasesUpdatedListener {
 
     private val _purchases = MutableSharedFlow<Purchase>(extraBufferCapacity = 8)
@@ -148,7 +149,7 @@ class BillingManager @Inject constructor(
     suspend fun launchPurchase(activity: Activity, plan: PlanOption): String? {
         // The connection can drop while the paywall sits open; reconnect before launching.
         if (!ensureConnected()) {
-            return "Google Play billing is unavailable. Make sure the Play Store is up to date and you're signed in."
+            return context.getString(R.string.error_billing_unavailable)
         }
 
         val params = BillingFlowParams.newBuilder()
@@ -195,7 +196,7 @@ class BillingManager @Inject constructor(
     }
 
     private fun describe(result: BillingResult): String =
-        "Google Play error ${result.responseCode}" +
+        context.getString(R.string.error_play_billing, result.responseCode) +
             result.debugMessage.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()
 
     private companion object {

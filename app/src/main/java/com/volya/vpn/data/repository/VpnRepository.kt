@@ -1,5 +1,7 @@
 package com.volya.vpn.data.repository
 
+import android.content.Context
+import com.volya.vpn.R
 import com.volya.vpn.data.api.VolyaApi
 import com.volya.vpn.data.api.dto.VpnSessionRequest
 import com.volya.vpn.data.api.dto.VpnSessionResponse
@@ -7,7 +9,7 @@ import java.net.HttpURLConnection
 import org.json.JSONObject
 import retrofit2.HttpException
 
-class VpnRepository(private val api: VolyaApi) {
+class VpnRepository(private val api: VolyaApi, private val context: Context) {
 
     suspend fun createVpnSession(
         serverId: Long,
@@ -24,22 +26,22 @@ class VpnRepository(private val api: VolyaApi) {
             // present, so surface a typed failure the UI can use to bounce back to login.
             if (e.code() == HttpURLConnection.HTTP_UNAUTHORIZED) {
                 return Result.failure(
-                    UnauthorizedException(serverError(e) ?: "Session expired")
+                    UnauthorizedException(serverError(e) ?: context.getString(R.string.error_session_expired))
                 )
             }
             // 402 means "no active subscription" — surface a typed failure so the UI
             // can route into the paywall rather than showing it as a plain error.
             if (e.code() == HttpURLConnection.HTTP_PAYMENT_REQUIRED) {
                 return Result.failure(
-                    SubscriptionRequiredException(serverError(e) ?: "Subscription required")
+                    SubscriptionRequiredException(serverError(e) ?: context.getString(R.string.error_subscription_required))
                 )
             }
             // The API returns a human-readable reason (e.g. the device limit or an
             // account suspension) in {"error": "..."} — surface it instead of a bare
             // "HTTP 403". Fall back to the generic message if the body is missing.
-            Result.failure(Exception(serverError(e) ?: "Failed to create VPN session: ${e.message}"))
+            Result.failure(Exception(serverError(e) ?: context.getString(R.string.error_create_session, e.message.orEmpty())))
         } catch (e: Exception) {
-            Result.failure(Exception("Failed to create VPN session: ${e.message}"))
+            Result.failure(Exception(context.getString(R.string.error_create_session, e.message.orEmpty())))
         }
     }
 

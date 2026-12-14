@@ -215,7 +215,7 @@ private fun SubscriptionCard(
                     subscription?.planKey?.let { plan ->
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = stringResource(R.string.subscription_plan, plan),
+                            text = stringResource(R.string.subscription_plan, planName(plan)),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
                         )
@@ -271,7 +271,7 @@ private fun SubscriptionCard(
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = stringResource(
-                            R.string.free_plan_usage,
+                            R.string.free_usage,
                             formatGigabytes(freeUsage.usedBytes),
                             formatGigabytes(freeUsage.capBytes)
                         ),
@@ -308,4 +308,14 @@ private fun openPlaySubscriptions(context: Context, errorMessage: String) {
     } catch (e: ActivityNotFoundException) {
         Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show()
     }
+}
+
+@Composable
+private fun planName(key: String): String = when (key) {
+    "monthly" -> stringResource(R.string.plan_monthly)
+    "annual" -> stringResource(R.string.plan_annual)
+    "two_year" -> stringResource(R.string.plan_two_year)
+    "day_pass" -> stringResource(R.string.plan_day_pass)
+    "trial" -> stringResource(R.string.plan_trial)
+    else -> key.replaceFirstChar { it.uppercase() }
 }
