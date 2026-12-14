@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.volya.vpn.data.api.SessionManager
+import com.volya.vpn.data.api.dto.FreeUsageDto
 import com.volya.vpn.data.api.dto.ServerDto
 import com.volya.vpn.data.repository.AccountRepository
 import com.volya.vpn.data.repository.AuthRepository
@@ -31,6 +32,7 @@ data class HomeUiState(
     val isLoggedOut: Boolean = false,
     // Null until the first /me check resolves; false shows the "Subscribe" affordance.
     val isSubscribed: Boolean? = null,
+    val freeUsage: FreeUsageDto? = null,
     // One-shot: set true to route to the paywall, cleared by onPaywallShown().
     val navigateToPaywall: Boolean = false,
     // Set when the picked exit handshaked but is being throttled from this network;
@@ -195,7 +197,10 @@ class HomeViewModel @Inject constructor(
     fun checkEntitlement() {
         viewModelScope.launch {
             accountRepository.getEntitlement().onSuccess { entitlement ->
-                _uiState.value = _uiState.value.copy(isSubscribed = entitlement.subscribed)
+                _uiState.value = _uiState.value.copy(
+                    isSubscribed = entitlement.subscribed,
+                    freeUsage = entitlement.free.takeIf { entitlement.plan == "free" }
+                )
             }
         }
     }

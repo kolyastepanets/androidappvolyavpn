@@ -18,12 +18,15 @@
     <string name="select_server">Select server</string>
     <string name="select_server_required">Please select a server first</string>
     <string name="subscribe_cta">Subscribe to connect</string>
+    <string name="go_premium">Go Premium — no limits</string>
+    <string name="free_plan_usage">Free plan · %1$s of %2$s GB used this month</string>
     <string name="profile">Profile</string>
     <string name="account">Account</string>
     <string name="back">Back</string>
     <string name="subscription">Subscription</string>
     <string name="subscription_active">Active</string>
     <string name="subscription_none">No active subscription</string>
+    <string name="subscription_free">Free plan</string>
     <string name="subscription_plan">Plan: %s</string>
     <string name="subscription_renews">Renews %s</string>
     <string name="subscription_cancels">Cancels %s</string>

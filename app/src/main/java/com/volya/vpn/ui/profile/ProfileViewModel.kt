@@ -2,6 +2,7 @@ package com.volya.vpn.ui.profile
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.volya.vpn.data.api.dto.FreeUsageDto
 import com.volya.vpn.data.api.dto.SubscriptionDto
 import com.volya.vpn.data.repository.AccountRepository
 import com.volya.vpn.data.repository.AuthRepository
@@ -16,6 +17,7 @@ data class ProfileUiState(
     // Null until the first /me check resolves.
     val subscribed: Boolean? = null,
     val subscription: SubscriptionDto? = null,
+    val freeUsage: FreeUsageDto? = null,
     val isLoading: Boolean = false,
     val error: String? = null
 )
@@ -42,6 +44,7 @@ class ProfileViewModel @Inject constructor(
                         email = entitlement.user?.email ?: _uiState.value.email,
                         subscribed = entitlement.subscribed,
                         subscription = entitlement.subscription,
+                        freeUsage = entitlement.free.takeIf { entitlement.plan == "free" },
                         isLoading = false
                     )
                 }

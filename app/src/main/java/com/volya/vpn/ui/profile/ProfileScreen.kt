@@ -51,7 +51,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.volya.vpn.BuildConfig
 import com.volya.vpn.R
+import com.volya.vpn.data.api.dto.FreeUsageDto
 import com.volya.vpn.data.api.dto.SubscriptionDto
+import com.volya.vpn.ui.components.formatGigabytes
 import com.volya.vpn.ui.theme.VolyaConnected
 import com.volya.vpn.ui.theme.VolyaDisconnected
 import com.volya.vpn.ui.theme.VolyaPrimary
@@ -131,6 +133,7 @@ fun ProfileScreen(
             SubscriptionCard(
                 subscribed = uiState.subscribed,
                 subscription = uiState.subscription,
+                freeUsage = uiState.freeUsage,
                 isLoading = uiState.isLoading && uiState.subscribed == null,
                 onManageSubscription = { openPlaySubscriptions(context, manageErrorMessage) }
             )
@@ -167,6 +170,7 @@ private fun AccountCard(email: String?) {
 private fun SubscriptionCard(
     subscribed: Boolean?,
     subscription: SubscriptionDto?,
+    freeUsage: FreeUsageDto?,
     isLoading: Boolean,
     onManageSubscription: () -> Unit
 ) {
@@ -257,6 +261,23 @@ private fun SubscriptionCard(
                             )
                         }
                     }
+                }
+                freeUsage != null -> {
+                    Text(
+                        text = stringResource(R.string.subscription_free),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = VolyaPrimary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(
+                            R.string.free_plan_usage,
+                            formatGigabytes(freeUsage.usedBytes),
+                            formatGigabytes(freeUsage.capBytes)
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+                    )
                 }
                 else -> {
                     // subscribed == false, or still null after a failed refresh.

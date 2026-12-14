@@ -70,6 +70,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.volya.vpn.R
 import com.volya.vpn.tunnel.VpnState
 import com.volya.vpn.ui.components.BrandWordmark
+import com.volya.vpn.ui.components.formatGigabytes
 import com.volya.vpn.ui.theme.VolyaConnected
 import com.volya.vpn.ui.theme.VolyaDisconnected
 import com.volya.vpn.ui.theme.VolyaPrimary
@@ -215,6 +216,19 @@ fun HomeScreen(
                 }
             )
 
+            val freeUsage = uiState.freeUsage
+            if (freeUsage != null) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = stringResource(
+                        R.string.free_plan_usage,
+                        formatGigabytes(freeUsage.usedBytes),
+                        formatGigabytes(freeUsage.capBytes)
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
+                )
+            }
             // Proactive paywall hook: once /me reports no subscription, offer to subscribe
             // up front instead of waiting for a connect attempt to 402.
             if (uiState.isSubscribed == false && vpnState == VpnState.DISCONNECTED) {
@@ -231,7 +245,7 @@ fun HomeScreen(
                     )
                 ) {
                     Text(
-                        text = stringResource(R.string.subscribe_cta),
+                        text = stringResource(if (freeUsage != null) R.string.go_premium else R.string.subscribe_cta),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.SemiBold
                     )
