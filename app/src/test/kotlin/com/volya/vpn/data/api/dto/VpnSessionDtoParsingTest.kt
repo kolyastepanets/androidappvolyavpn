@@ -30,6 +30,18 @@ class VpnSessionDtoParsingTest {
         assertNull(session.transport)
         assertNull(session.fallbackTransport)
         assertFalse(session.fallbackFirst)
+        assertNull(session.relayEndpoint)
+        assertFalse(session.relayFirst)
+    }
+
+    @Test
+    fun `relay_endpoint and relay_first are parsed`() {
+        val session = sessionAdapter.fromJson(
+            sessionJson(""", "relay_endpoint": "185.200.84.45:41642", "relay_first": true""")
+        )!!.vpnSession
+
+        assertEquals("185.200.84.45:41642", session.relayEndpoint)
+        assertTrue(session.relayFirst)
     }
 
     @Test

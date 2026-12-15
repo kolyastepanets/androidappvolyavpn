@@ -17,7 +17,9 @@ data class VpnSessionDto(
     // straight to the WG endpoint, so older backends and direct servers are unchanged.
     @Json(name = "transport") val transport: TransportDto? = null,
     @Json(name = "fallback_transport") val fallbackTransport: TransportDto? = null,
-    @Json(name = "fallback_first") val fallbackFirst: Boolean = false
+    @Json(name = "fallback_first") val fallbackFirst: Boolean = false,
+    @Json(name = "relay_endpoint") val relayEndpoint: String? = null,
+    @Json(name = "relay_first") val relayFirst: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)

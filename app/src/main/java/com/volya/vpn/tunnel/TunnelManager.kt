@@ -107,7 +107,7 @@ class TunnelManager @Inject constructor(
                 if (index > 0) tearDownBeforeRetry(newTunnel)
                 route = next
                 attempts = index + 1
-                timeout = attemptHandshake(newTunnel, privateKey, session, next)
+                timeout = attemptHandshake(newTunnel, privateKey, session, next, handshakeTimeoutMs(routes, index))
                 if (timeout == null) break
             }
             timeout?.let { throw it }
@@ -147,11 +147,12 @@ class TunnelManager @Inject constructor(
         tunnel: Tunnel,
         privateKey: Key,
         session: VpnSessionDto,
-        route: ConnectRoute
+        route: ConnectRoute,
+        timeoutMs: Long
     ): HandshakeTimeoutException? {
         val wss = (route as? ConnectRoute.Wss)?.transport
         return try {
-            val config = buildConfig(privateKey, session, wss)
+            val config = buildConfig(privateKey, session, wss, (route as? ConnectRoute.Relay)?.endpoint)
 
             // For a wss route the awg Endpoint is 127.0.0.1:<localPort>, so the local
             // wstunnel client must be listening BEFORE the tunnel comes up or the first
@@ -168,14 +169,16 @@ class TunnelManager @Inject constructor(
             // before claiming CONNECTED, so a blackholed tunnel (server down, wrong
             // endpoint, or DPI dropping WireGuard) surfaces as a failure instead of a
             // fake "Connected" with no internet.
-            awaitHandshake(tunnel)
+            awaitHandshake(tunnel, timeoutMs)
             null
         } catch (e: HandshakeTimeoutException) {
             e
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (route is ConnectRoute.Wss && route.isFallback) return HandshakeTimeoutException(e)
+            if ((route is ConnectRoute.Wss && route.isFallback) || route is ConnectRoute.Relay) {
+                return HandshakeTimeoutException(e)
+            }
             throw e
         }
     }
@@ -190,14 +193,14 @@ class TunnelManager @Inject constructor(
 
     /**
      * Polls the backend until a peer reports a completed handshake, or throws
-     * [HandshakeTimeoutException] after [HANDSHAKE_TIMEOUT_MS]. The handshake is the
+     * [HandshakeTimeoutException] after [timeoutMs]. The handshake is the
      * first thing that requires the server to actually answer, so it's our earliest
      * reliable proof the tunnel can carry traffic.
      */
-    private suspend fun awaitHandshake(tunnel: Tunnel) {
+    private suspend fun awaitHandshake(tunnel: Tunnel, timeoutMs: Long) {
         withContext(Dispatchers.IO) {
             var waited = 0L
-            while (waited < HANDSHAKE_TIMEOUT_MS) {
+            while (waited < timeoutMs) {
                 val stats = backend.getStatistics(tunnel)
                 val handshaken = stats.peers().any { key ->
                     (stats.peer(key)?.latestHandshakeEpochMillis ?: 0L) > 0L
@@ -234,7 +237,7 @@ class TunnelManager @Inject constructor(
      * AmneziaWG's stable public contract — and are only emitted for obfuscated servers,
      * keeping plain-WireGuard configs byte-identical.
      */
-    private fun buildConfig(privateKey: Key, session: VpnSessionDto, wss: TransportDto?): Config {
+    private fun buildConfig(privateKey: Key, session: VpnSessionDto, wss: TransportDto?, relayEndpoint: String?): Config {
         val iface = session.iface
         val peer = session.peer
 
@@ -267,7 +270,11 @@ class TunnelManager @Inject constructor(
             appendLine("PublicKey = ${peer.publicKey}")
             // For wss, awg talks to the local wstunnel listener instead of the real host;
             // wstunnel carries it to the server inside TLS. Otherwise dial the endpoint.
-            val endpoint = if (wss != null) "127.0.0.1:${wss.localPort}" else peer.endpoint
+            val endpoint = when {
+                wss != null -> "127.0.0.1:${wss.localPort}"
+                relayEndpoint != null -> relayEndpoint
+                else -> peer.endpoint
+            }
             appendLine("Endpoint = $endpoint")
             appendLine("AllowedIPs = ${peer.allowedIps}")
             appendLine("PersistentKeepalive = ${peer.persistentKeepalive}")
@@ -282,9 +289,6 @@ class TunnelManager @Inject constructor(
     }
 
     companion object {
-        // WireGuard re-attempts the handshake every ~5s; allow two attempts plus slack
-        // before declaring the server unreachable.
-        private const val HANDSHAKE_TIMEOUT_MS = 12_000L
         private const val HANDSHAKE_POLL_INTERVAL_MS = 500L
         private const val RETRY_TEARDOWN_DELAY_MS = 1_500L
     }
