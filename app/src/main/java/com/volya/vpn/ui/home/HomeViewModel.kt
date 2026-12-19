@@ -1,7 +1,6 @@
 package com.volya.vpn.ui.home
 
 import android.content.Context
-import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.volya.vpn.R
@@ -155,7 +154,7 @@ class HomeViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(error = null, isConnecting = true)
             try {
                 val publicKey = tunnelManager.getPublicKey()
-                val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}"
+                val deviceName = tunnelManager.deviceName()
 
                 val response = vpnRepository.createVpnSession(
                     serverId = server.id,
@@ -166,7 +165,7 @@ class HomeViewModel @Inject constructor(
                 val session = response.vpnSession
                 val report = connectReporter.begin(session.peerId)
                 try {
-                    val stats = tunnelManager.connect(session, server.label(context))
+                    val stats = tunnelManager.connect(session, server.label(context), server.id)
                     connectReporter.connected(report, stats)
                 } catch (e: TunnelConnectException) {
                     connectReporter.failed(report, e)

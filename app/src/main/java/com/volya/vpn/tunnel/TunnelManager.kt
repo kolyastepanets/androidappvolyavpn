@@ -1,8 +1,11 @@
 package com.volya.vpn.tunnel
 
 import android.content.Context
+import android.os.Build
 import android.os.SystemClock
+import com.volya.vpn.data.api.VolyaApi
 import com.volya.vpn.data.api.dto.TransportDto
+import com.volya.vpn.data.api.dto.VpnSessionRequest
 import com.volya.vpn.data.api.dto.VpnSessionDto
 import com.volya.vpn.data.local.WgKeyStore
 import com.volya.vpn.data.telemetry.ConnectReporter
@@ -26,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import retrofit2.HttpException
 import java.io.BufferedReader
 import java.io.StringReader
 import javax.inject.Inject
@@ -70,7 +74,8 @@ class TunnelManager @Inject constructor(
     private val wgKeyStore: WgKeyStore,
     private val wstunnel: WstunnelClient,
     private val healthProbe: TunnelHealthProbe,
-    private val connectReporter: ConnectReporter
+    private val connectReporter: ConnectReporter,
+    private val api: VolyaApi
 ) {
     private val backend: Backend by lazy { GoBackend(context) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -102,9 +107,11 @@ class TunnelManager @Inject constructor(
         return getOrCreateKeyPair().publicKey.toBase64()
     }
 
-    suspend fun connect(session: VpnSessionDto, serverName: String): ConnectStats {
+    fun deviceName(): String = "${Build.MANUFACTURER} ${Build.MODEL}"
+
+    suspend fun connect(session: VpnSessionDto, serverName: String, serverId: Long): ConnectStats {
         val stats = establish(session, serverName)
-        startWatchdog(session, serverName)
+        startWatchdog(session, serverName, serverId)
         return stats
     }
 
@@ -207,10 +214,11 @@ class TunnelManager @Inject constructor(
         }
     }
 
-    private fun startWatchdog(session: VpnSessionDto, serverName: String) {
+    private fun startWatchdog(initial: VpnSessionDto, serverName: String, serverId: Long) {
         watchdog?.cancel()
         watchdog = scope.launch {
             val detector = StallDetector()
+            var session = initial
             while (isActive) {
                 delay(STALL_POLL_INTERVAL_MS)
                 val current = tunnel ?: break
@@ -218,7 +226,7 @@ class TunnelManager @Inject constructor(
                 val now = System.currentTimeMillis()
                 if (!detector.shouldReconnect(latest, now, SystemClock.elapsedRealtime())) continue
                 try {
-                    reconnect(current, session, serverName, if (latest > 0) now - latest else null)
+                    session = reconnect(current, session, serverName, serverId, if (latest > 0) now - latest else null)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -234,7 +242,13 @@ class TunnelManager @Inject constructor(
         return stats.peers().maxOfOrNull { stats.peer(it)?.latestHandshakeEpochMillis ?: 0L } ?: 0L
     }
 
-    private suspend fun reconnect(stale: VolyaTunnel, session: VpnSessionDto, serverName: String, silentMs: Long?) {
+    private suspend fun reconnect(
+        stale: VolyaTunnel,
+        session: VpnSessionDto,
+        serverName: String,
+        serverId: Long,
+        silentMs: Long?
+    ): VpnSessionDto {
         val route = activeRoute
         tunnel = null
         _state.value = VpnState.CONNECTING
@@ -244,12 +258,67 @@ class TunnelManager @Inject constructor(
         val report = connectReporter.begin(session.peerId)
         try {
             connectReporter.connected(report, establish(session, serverName), note)
+            return session
+        } catch (e: TunnelConnectException) {
+            _state.value = VpnState.CONNECTING
+            connectReporter.failed(report, e, note)
+        }
+
+        return when (recoveryAfterFailedReconnect(checkPlan())) {
+            Recovery.FRESH_SESSION -> reconnectWithFreshSession(session, serverName, serverId, route)
+            Recovery.DISCONNECT -> {
+                markDisconnected()
+                session
+            }
+            Recovery.RESTORE -> {
+                delay(RETRY_TEARDOWN_DELAY_MS)
+                restore(session, serverName, route)
+                session
+            }
+        }
+    }
+
+    private suspend fun checkPlan(): PlanCheck =
+        try {
+            PlanCheck.Answered(subscribed = api.me().subscribed)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            PlanCheck.Failed(httpCode = (e as? HttpException)?.code())
+        }
+
+    private suspend fun reconnectWithFreshSession(
+        cached: VpnSessionDto,
+        serverName: String,
+        serverId: Long,
+        route: ConnectRoute
+    ): VpnSessionDto {
+        val fresh = try {
+            api.createVpnSession(VpnSessionRequest(serverId, deviceName(), getPublicKey())).vpnSession
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (recoveryAfterSessionError((e as? HttpException)?.code()) == Recovery.DISCONNECT) {
+                markDisconnected()
+            } else {
+                delay(RETRY_TEARDOWN_DELAY_MS)
+                restore(cached, serverName, route)
+            }
+            return cached
+        }
+
+        delay(RETRY_TEARDOWN_DELAY_MS)
+        val note = "auto-reconnect: new session"
+        val report = connectReporter.begin(fresh.peerId)
+        try {
+            connectReporter.connected(report, establish(fresh, serverName), note)
         } catch (e: TunnelConnectException) {
             _state.value = VpnState.CONNECTING
             connectReporter.failed(report, e, note)
             delay(RETRY_TEARDOWN_DELAY_MS)
-            restore(session, serverName, route)
+            restore(fresh, serverName, route)
         }
+        return fresh
     }
 
     private suspend fun restore(session: VpnSessionDto, serverName: String, route: ConnectRoute) {
