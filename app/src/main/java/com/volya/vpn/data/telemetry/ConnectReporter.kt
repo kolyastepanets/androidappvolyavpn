@@ -36,17 +36,17 @@ class ConnectReporter @Inject constructor(
     fun begin(peerId: Long): PendingConnectReport =
         PendingConnectReport(peerId, currentNetworkType(), SystemClock.elapsedRealtime())
 
-    fun connected(pending: PendingConnectReport, stats: ConnectStats) {
-        send(pending, OUTCOME_CONNECTED, stats, errorMessage = null)
+    fun connected(pending: PendingConnectReport, stats: ConnectStats, note: String? = null) {
+        send(pending, OUTCOME_CONNECTED, stats, errorMessage = note)
     }
 
-    fun failed(pending: PendingConnectReport, failure: TunnelConnectException) {
+    fun failed(pending: PendingConnectReport, failure: TunnelConnectException, note: String? = null) {
         val (outcome, errorMessage) = when (val cause = failure.cause) {
             is HandshakeTimeoutException -> OUTCOME_HANDSHAKE_TIMEOUT to cause.cause?.let { describe(it) }
             is ExitUnreachableException -> OUTCOME_EXIT_UNREACHABLE to null
             else -> OUTCOME_TUNNEL_ERROR to describe(cause)
         }
-        send(pending, outcome, failure.stats, errorMessage)
+        send(pending, outcome, failure.stats, listOfNotNull(note, errorMessage).joinToString("; ").ifEmpty { null })
     }
 
     private fun send(
@@ -62,7 +62,7 @@ class ConnectReporter @Inject constructor(
             attempts = stats.attempts,
             durationMs = SystemClock.elapsedRealtime() - pending.startedAtMs,
             networkType = pending.networkType,
-            errorMessage = errorMessage,
+            errorMessage = errorMessage?.take(MAX_ERROR_LENGTH),
             appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
             platform = PLATFORM
         )

@@ -239,7 +239,7 @@ class HomeViewModel @Inject constructor(
 
     fun logout() {
         viewModelScope.launch {
-            if (vpnState.value == VpnState.CONNECTED) {
+            if (vpnState.value != VpnState.DISCONNECTED) {
                 tunnelManager.disconnect()
             }
             authRepository.logout()

@@ -1,9 +1,11 @@
 package com.volya.vpn.tunnel
 
 import android.content.Context
+import android.os.SystemClock
 import com.volya.vpn.data.api.dto.TransportDto
 import com.volya.vpn.data.api.dto.VpnSessionDto
 import com.volya.vpn.data.local.WgKeyStore
+import com.volya.vpn.data.telemetry.ConnectReporter
 import org.amnezia.awg.backend.Backend
 import org.amnezia.awg.backend.GoBackend
 import org.amnezia.awg.backend.Tunnel
@@ -12,10 +14,17 @@ import org.amnezia.awg.crypto.Key
 import org.amnezia.awg.crypto.KeyPair
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.StringReader
@@ -60,10 +69,14 @@ class TunnelManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val wgKeyStore: WgKeyStore,
     private val wstunnel: WstunnelClient,
-    private val healthProbe: TunnelHealthProbe
+    private val healthProbe: TunnelHealthProbe,
+    private val connectReporter: ConnectReporter
 ) {
     private val backend: Backend by lazy { GoBackend(context) }
-    private var tunnel: VolyaTunnel? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var tunnel: VolyaTunnel? = null
+    @Volatile private var activeRoute: ConnectRoute = ConnectRoute.Direct
+    @Volatile private var watchdog: Job? = null
     private var currentKeyPair: KeyPair? = null
 
     private val _state = MutableStateFlow(VpnState.DISCONNECTED)
@@ -90,11 +103,17 @@ class TunnelManager @Inject constructor(
     }
 
     suspend fun connect(session: VpnSessionDto, serverName: String): ConnectStats {
+        val stats = establish(session, serverName)
+        startWatchdog(session, serverName)
+        return stats
+    }
+
+    private suspend fun establish(session: VpnSessionDto, serverName: String): ConnectStats {
         _state.value = VpnState.CONNECTING
 
         // Constructed up front so the catch block can tear it down; its constructor
         // can't throw. Config parsing can, so it stays inside the try.
-        val newTunnel = VolyaTunnel("volya")
+        val newTunnel = VolyaTunnel(TUNNEL_NAME, ::onTunnelStateChange)
         val routes = planConnectRoutes(session)
         var route = routes.first()
         var attempts = 0
@@ -125,6 +144,7 @@ class TunnelManager @Inject constructor(
             }
 
             tunnel = newTunnel
+            activeRoute = route
             _connectedServer.value = serverName
             _state.value = VpnState.CONNECTED
             return ConnectStats(route.transportName, attempts)
@@ -132,9 +152,9 @@ class TunnelManager @Inject constructor(
             // Tear the half-open tunnel back down so we don't leave a dead interface up,
             // and kill the wstunnel process so it doesn't linger after a failed connect.
             runCatching {
-                withContext(Dispatchers.IO) { backend.setState(newTunnel, Tunnel.State.DOWN, null) }
+                withContext(NonCancellable + Dispatchers.IO) { backend.setState(newTunnel, Tunnel.State.DOWN, null) }
             }
-            runCatching { withContext(Dispatchers.IO) { wstunnel.stop() } }
+            runCatching { withContext(NonCancellable + Dispatchers.IO) { wstunnel.stop() } }
             tunnel = null
             _connectedServer.value = null
             _state.value = VpnState.DISCONNECTED
@@ -150,19 +170,8 @@ class TunnelManager @Inject constructor(
         route: ConnectRoute,
         timeoutMs: Long
     ): HandshakeTimeoutException? {
-        val wss = (route as? ConnectRoute.Wss)?.transport
         return try {
-            val config = buildConfig(privateKey, session, wss, (route as? ConnectRoute.Relay)?.endpoint)
-
-            // For a wss route the awg Endpoint is 127.0.0.1:<localPort>, so the local
-            // wstunnel client must be listening BEFORE the tunnel comes up or the first
-            // handshake packets hit a closed port. Blocks until its listener is ready.
-            wss?.let { withContext(Dispatchers.IO) { wstunnel.start(it) } }
-
-            // setState resolves the endpoint hostname and blocks — must run off the main thread.
-            withContext(Dispatchers.IO) {
-                backend.setState(tunnel, Tunnel.State.UP, config)
-            }
+            bringUp(tunnel, privateKey, session, route)
 
             // Bringing the local TUN interface UP always "succeeds" — it says nothing
             // about whether we can actually reach the server. Wait for a real handshake
@@ -181,6 +190,101 @@ class TunnelManager @Inject constructor(
             }
             throw e
         }
+    }
+
+    private suspend fun bringUp(tunnel: Tunnel, privateKey: Key, session: VpnSessionDto, route: ConnectRoute) {
+        val wss = (route as? ConnectRoute.Wss)?.transport
+        val config = buildConfig(privateKey, session, wss, (route as? ConnectRoute.Relay)?.endpoint)
+
+        // For a wss route the awg Endpoint is 127.0.0.1:<localPort>, so the local
+        // wstunnel client must be listening BEFORE the tunnel comes up or the first
+        // handshake packets hit a closed port. Blocks until its listener is ready.
+        wss?.let { withContext(Dispatchers.IO) { wstunnel.start(it) } }
+
+        // setState resolves the endpoint hostname and blocks — must run off the main thread.
+        withContext(Dispatchers.IO) {
+            backend.setState(tunnel, Tunnel.State.UP, config)
+        }
+    }
+
+    private fun startWatchdog(session: VpnSessionDto, serverName: String) {
+        watchdog?.cancel()
+        watchdog = scope.launch {
+            val detector = StallDetector()
+            while (isActive) {
+                delay(STALL_POLL_INTERVAL_MS)
+                val current = tunnel ?: break
+                val latest = latestHandshakeMillis(current)
+                val now = System.currentTimeMillis()
+                if (!detector.shouldReconnect(latest, now, SystemClock.elapsedRealtime())) continue
+                try {
+                    reconnect(current, session, serverName, if (latest > 0) now - latest else null)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    markDisconnected()
+                    break
+                }
+            }
+        }
+    }
+
+    private fun latestHandshakeMillis(tunnel: Tunnel): Long {
+        val stats = backend.getStatistics(tunnel)
+        return stats.peers().maxOfOrNull { stats.peer(it)?.latestHandshakeEpochMillis ?: 0L } ?: 0L
+    }
+
+    private suspend fun reconnect(stale: VolyaTunnel, session: VpnSessionDto, serverName: String, silentMs: Long?) {
+        val route = activeRoute
+        tunnel = null
+        _state.value = VpnState.CONNECTING
+        tearDownBeforeRetry(stale)
+
+        val note = "auto-reconnect: " + (silentMs?.let { "no handshake for ${it / 1000}s" } ?: "no handshake since the tunnel came up")
+        val report = connectReporter.begin(session.peerId)
+        try {
+            connectReporter.connected(report, establish(session, serverName), note)
+        } catch (e: TunnelConnectException) {
+            _state.value = VpnState.CONNECTING
+            connectReporter.failed(report, e, note)
+            delay(RETRY_TEARDOWN_DELAY_MS)
+            restore(session, serverName, route)
+        }
+    }
+
+    private suspend fun restore(session: VpnSessionDto, serverName: String, route: ConnectRoute) {
+        val restored = VolyaTunnel(TUNNEL_NAME, ::onTunnelStateChange)
+        try {
+            bringUp(restored, getOrCreateKeyPair().privateKey, session, route)
+        } catch (e: Exception) {
+            runCatching {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    backend.setState(restored, Tunnel.State.DOWN, null)
+                    wstunnel.stop()
+                }
+            }
+            if (e is CancellationException) throw e
+            markDisconnected()
+            return
+        }
+        tunnel = restored
+        activeRoute = route
+        _connectedServer.value = serverName
+        _state.value = VpnState.CONNECTED
+    }
+
+    private fun onTunnelStateChange(changed: VolyaTunnel, newState: Tunnel.State) {
+        if (newState != Tunnel.State.DOWN || changed !== tunnel) return
+        tunnel = null
+        watchdog?.cancel()
+        watchdog = null
+        scope.launch { runCatching { wstunnel.stop() } }
+        markDisconnected()
+    }
+
+    private fun markDisconnected() {
+        _connectedServer.value = null
+        _state.value = VpnState.DISCONNECTED
     }
 
     private suspend fun tearDownBeforeRetry(tunnel: Tunnel) {
@@ -214,8 +318,12 @@ class TunnelManager @Inject constructor(
     }
 
     suspend fun disconnect() {
+        watchdog?.cancelAndJoin()
+        watchdog = null
+        val current = tunnel
+        tunnel = null
         try {
-            tunnel?.let {
+            current?.let {
                 withContext(Dispatchers.IO) {
                     backend.setState(it, Tunnel.State.DOWN, null)
                 }
@@ -224,9 +332,7 @@ class TunnelManager @Inject constructor(
             // Always stop wstunnel (no-op if it wasn't running) so a wss disconnect
             // doesn't leave the child process holding the local UDP port.
             runCatching { withContext(Dispatchers.IO) { wstunnel.stop() } }
-            tunnel = null
-            _connectedServer.value = null
-            _state.value = VpnState.DISCONNECTED
+            markDisconnected()
         }
     }
 
@@ -283,12 +389,16 @@ class TunnelManager @Inject constructor(
         return BufferedReader(StringReader(text)).use { Config.parse(it) }
     }
 
-    private class VolyaTunnel(private val tunnelName: String) : Tunnel {
+    private class VolyaTunnel(
+        private val tunnelName: String,
+        private val onChange: (VolyaTunnel, Tunnel.State) -> Unit
+    ) : Tunnel {
         override fun getName(): String = tunnelName
-        override fun onStateChange(newState: Tunnel.State) {}
+        override fun onStateChange(newState: Tunnel.State) = onChange(this, newState)
     }
 
     companion object {
+        private const val TUNNEL_NAME = "volya"
         private const val HANDSHAKE_POLL_INTERVAL_MS = 500L
         private const val RETRY_TEARDOWN_DELAY_MS = 1_500L
     }
