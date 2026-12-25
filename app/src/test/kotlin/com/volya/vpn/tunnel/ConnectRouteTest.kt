@@ -33,7 +33,7 @@ class ConnectRouteTest {
         relayFirst = relayFirst
     )
 
-    private val relay = ConnectRoute.Relay("185.200.84.45:41642")
+    private val relay = ConnectRoute.Relay("198.51.100.20:41642")
 
     @Test
     fun `direct server gets three direct attempts`() {

@@ -17,7 +17,7 @@ class VpnSessionDtoParsingTest {
         {"vpn_session": {
           "peer_id": 45,
           "interface": {"address": "10.8.0.21/32", "dns": "1.1.1.1", "mtu": 1200},
-          "peer": {"public_key": "key", "endpoint": "130.0.238.92:51820",
+          "peer": {"public_key": "key", "endpoint": "203.0.113.5:51820",
                    "allowed_ips": "0.0.0.0/0, ::/0", "persistent_keepalive": 25}
           $extra
         }}
@@ -37,10 +37,10 @@ class VpnSessionDtoParsingTest {
     @Test
     fun `relay_endpoint and relay_first are parsed`() {
         val session = sessionAdapter.fromJson(
-            sessionJson(""", "relay_endpoint": "185.200.84.45:41642", "relay_first": true""")
+            sessionJson(""", "relay_endpoint": "198.51.100.20:41642", "relay_first": true""")
         )!!.vpnSession
 
-        assertEquals("185.200.84.45:41642", session.relayEndpoint)
+        assertEquals("198.51.100.20:41642", session.relayEndpoint)
         assertTrue(session.relayFirst)
     }
 

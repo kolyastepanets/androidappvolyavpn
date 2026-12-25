@@ -14,7 +14,7 @@ WireGuard-based VPN client for the Volya backend.
 ```
 
 Debug builds talk to `http://10.0.2.2:4000` (host machine from the emulator);
-release builds talk to `https://volyavpn.com`.
+release builds try the hosts in `API_BASE_URLS` (`app/build.gradle.kts`) in order.
 
 ## Sign in with Google
 
@@ -70,3 +70,34 @@ email/password login. **No client secret is involved** — only OAuth client IDs
   `GOOGLE_SERVER_CLIENT_ID` must equal the server's `GOOGLE_WEB_CLIENT_ID`.
 - **"Access blocked: app not verified"** during testing → add the account under
   OAuth consent screen → Test users, or publish the consent screen.
+
+## What the app sends
+
+All requests go to the Volya API (`API_BASE_URLS`) with `Accept-Language` (the app's language)
+and, after sign-in, `Authorization: Bearer <JWT>`. Definitions: `data/api/VolyaApi.kt` and
+`data/api/dto/`.
+
+| When | Request | Data |
+|---|---|---|
+| Sign up / sign in | `POST /api/v1/signup`, `POST /api/v1/login` | email, password |
+| Sign in with Google | `POST /api/v1/auth/google` | Google ID token |
+| Sign out | `DELETE /api/v1/logout` | — |
+| Server list, account status | `GET /api/v1/servers`, `GET /api/v1/me` | — |
+| Connect | `POST /api/v1/vpn_sessions` | server ID, device name (`Build.MANUFACTURER Build.MODEL`, e.g. `samsung SM-A750FN`), the device's WireGuard public key |
+| After a connect | `GET /api/v1/net_check` | downloads 64 KB to check that the connection carries traffic |
+| After a connect | `POST /api/v1/connect_reports` | peer ID, outcome (`connected`, `handshake_timeout`, `exit_unreachable`, `tunnel_error`), route (`direct`, `relay`, `wss`), attempts, duration, network type (`wifi`, `cellular`, `ethernet`, `other`, `none`), error text (≤ 500 characters), app version, platform |
+| Purchase | `POST /api/v1/play_purchases` | Google Play purchase token |
+
+- The WireGuard private key is generated on the device and stays there
+  (`data/local/WgKeyStore.kt`, `EncryptedSharedPreferences`).
+- Traffic inside the tunnel is handled by the AmneziaWG library; the app's own code does not read it.
+- No analytics, advertising or crash-reporting SDKs (see `dependencies` in `app/build.gradle.kts`);
+  the advertising ID permissions are removed in `AndroidManifest.xml`. HTTP logging is off in
+  release builds (`di/AppModule.kt`).
+- Google Sign-In and Google Play Billing talk to Google directly.
+- The server stores the request's IP address with each connect report. What the server keeps and
+  for how long: [volyavpn.com/privacy](https://volyavpn.com/privacy).
+
+## License
+
+Apache License 2.0, see `LICENSE`. Third-party components: `THIRD_PARTY_NOTICES.md`.

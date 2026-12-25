@@ -1,0 +1,43 @@
+From e7d34513d8ab1bea1d942c6f44b90c6243c5b3b3 Mon Sep 17 00:00:00 2001
+From: Mykola Stepanets <kolyastepanets@gmail.com>
+Date: Thu, 12 Nov 2026 09:49:59 +0000
+Subject: [PATCH] Link native libs with 16 KB max page size
+
+Google Play rejects releases whose 64-bit native libraries have LOAD segments
+aligned below 16 KB (Android 15+ devices with 16 KB pages can't load them).
+NDK 26 defaults to -z max-page-size=4096, so pass 16384 explicitly to the CMake
+targets (libwg.so, libwg-quick.so) and to cgo's external link of libwg-go.so.
+
+---
+ tunnel/tools/CMakeLists.txt    | 1 +
+ tunnel/tools/libwg-go/Makefile | 2 +-
+ 2 files changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/tunnel/tools/CMakeLists.txt b/tunnel/tools/CMakeLists.txt
+index 4b5d5aa7..60d16fad 100644
+--- a/tunnel/tools/CMakeLists.txt
++++ b/tunnel/tools/CMakeLists.txt
+@@ -6,6 +6,7 @@ cmake_minimum_required(VERSION 3.4.1)
+ project("AmneziaWG")
+ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")
+ add_link_options(LINKER:--build-id=none)
++add_link_options(LINKER:-z,max-page-size=16384)
+ add_compile_options(-Wall -Werror)
+ 
+ add_executable(libwg-quick.so amneziawg-tools/src/wg-quick/android.c ndk-compat/compat.c)
+diff --git a/tunnel/tools/libwg-go/Makefile b/tunnel/tools/libwg-go/Makefile
+index 9b9c081f..adf4911c 100644
+--- a/tunnel/tools/libwg-go/Makefile
++++ b/tunnel/tools/libwg-go/Makefile
+@@ -15,7 +15,7 @@ NDK_GO_ARCH_MAP_mips64 := mips64x
+ comma := ,
+ CLANG_FLAGS := --target=$(TARGET) --sysroot=$(SYSROOT)
+ export CGO_CFLAGS := $(CLANG_FLAGS) $(subst -mthumb,-marm,$(CFLAGS))
+-export CGO_LDFLAGS := $(CLANG_FLAGS) $(patsubst -Wl$(comma)--build-id=%,-Wl$(comma)--build-id=none,$(LDFLAGS)) -Wl,-soname=libwg-go.so
++export CGO_LDFLAGS := $(CLANG_FLAGS) $(patsubst -Wl$(comma)--build-id=%,-Wl$(comma)--build-id=none,$(LDFLAGS)) -Wl,-soname=libwg-go.so -Wl,-z,max-page-size=16384
+ export GOARCH := $(NDK_GO_ARCH_MAP_$(ANDROID_ARCH_NAME))
+ export GOOS := android
+ export CGO_ENABLED := 1
+-- 
+2.39.5
+
