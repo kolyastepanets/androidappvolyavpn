@@ -1,6 +1,6 @@
 # Third-party notices
 
-The Volya VPN Android app is licensed under the Apache License 2.0 (see `LICENSE`).
+The VolyaVPN Android app is licensed under the Apache License 2.0 (see `LICENSE`).
 This repository also ships prebuilt third-party binaries. Their sources and licenses:
 
 ## AmneziaWG tunnel library — `app/libs/amneziawg-tunnel.aar`

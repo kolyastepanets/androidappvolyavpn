@@ -1,6 +1,6 @@
-# Volya VPN — Android
+# VolyaVPN — Android
 
-WireGuard-based VPN client for the Volya backend.
+WireGuard-based VPN client for the VolyaVPN backend.
 
 - **Min SDK:** 26 · **Target/Compile SDK:** 35
 - **Stack:** Kotlin, Jetpack Compose, Hilt, Retrofit/OkHttp/Moshi, WireGuard tunnel
@@ -73,7 +73,7 @@ email/password login. **No client secret is involved** — only OAuth client IDs
 
 ## What the app sends
 
-All requests go to the Volya API (`API_BASE_URLS`) with `Accept-Language` (the app's language)
+All requests go to the VolyaVPN API (`API_BASE_URLS`) with `Accept-Language` (the app's language)
 and, after sign-in, `Authorization: Bearer <JWT>`. Definitions: `data/api/VolyaApi.kt` and
 `data/api/dto/`.
 
